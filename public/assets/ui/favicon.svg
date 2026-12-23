@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+<defs>
+
+    <radialGradient id="favG" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#4d0a10"/>
+      <stop offset="100%" stop-color="#140608"/>
+    </radialGradient>
+</defs>
+
+    <rect width="64" height="64" rx="14" fill="#0d0e11"/>
+    <circle cx="32" cy="32" r="26" fill="url(#favG)" stroke="#a31621" stroke-width="2.5"/>
+    <line x1="32" y1="2" x2="32" y2="14" stroke="#ff2e3d" stroke-width="3"/>
+    <line x1="32" y1="50" x2="32" y2="62" stroke="#ff2e3d" stroke-width="3"/>
+    <line x1="2" y1="32" x2="14" y2="32" stroke="#ff2e3d" stroke-width="3"/>
+    <line x1="50" y1="32" x2="62" y2="32" stroke="#ff2e3d" stroke-width="3"/>
+    <path d="M19,29 C19,19 25,14 32,14 C39,14 45,19 45,29 C45,35 42,39 39,41 L39,47 L25,47 L25,41 C22,39 19,35 19,29 Z" fill="#e6e2dd"/>
+    <ellipse cx="26" cy="29" rx="4.2" ry="4.8" fill="#170608"/>
+    <ellipse cx="38" cy="29" rx="4.2" ry="4.8" fill="#170608"/>
+    <circle cx="26" cy="29" r="1.8" fill="#ff2e3d"/>
+    <circle cx="38" cy="29" r="1.8" fill="#ff2e3d"/>
+    <polygon points="32,34 29,39 35,39" fill="#170608"/>
+    <line x1="29" y1="42" x2="29" y2="47" stroke="#170608" stroke-width="1.8"/>
+    <line x1="32" y1="42" x2="32" y2="47" stroke="#170608" stroke-width="1.8"/>
+    <line x1="35" y1="42" x2="35" y2="47" stroke="#170608" stroke-width="1.8"/>
+</svg>

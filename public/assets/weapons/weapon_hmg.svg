@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="48" viewBox="0 0 120 48">
+<defs>
+
+  <linearGradient id="gunMetal" x1="0%" y1="0%" x2="0%" y2="100%">
+    <stop offset="0%" stop-color="#69727a"/>
+    <stop offset="45%" stop-color="#353b40"/>
+    <stop offset="100%" stop-color="#171a1d"/>
+  </linearGradient>
+  <linearGradient id="gunWood" x1="0%" y1="0%" x2="0%" y2="100%">
+    <stop offset="0%" stop-color="#7c5539"/>
+    <stop offset="100%" stop-color="#3b2618"/>
+  </linearGradient>
+  <linearGradient id="gunOlive" x1="0%" y1="0%" x2="0%" y2="100%">
+    <stop offset="0%" stop-color="#5d6850"/>
+    <stop offset="100%" stop-color="#2b3124"/>
+  </linearGradient>
+</defs>
+
+    <g transform="translate(3,5)">
+      <path d="M2,12 L22,12 L22,24 L4,28 Z" fill="#23272b" stroke="#0d0f11" stroke-width="1.6"/>
+      <rect x="22" y="9" width="52" height="14" rx="2" fill="url(#gunMetal)" stroke="#0d0f11" stroke-width="1.8"/>
+      <!-- Heavy ventilated barrel -->
+      <rect x="74" y="10" width="28" height="8" rx="1.5" fill="#2a3036" stroke="#0d0f11" stroke-width="1.4"/>
+      <circle cx="80" cy="14" r="1.4" fill="#101315"/>
+      <circle cx="86" cy="14" r="1.4" fill="#101315"/>
+      <circle cx="92" cy="14" r="1.4" fill="#101315"/>
+      <circle cx="98" cy="14" r="1.4" fill="#101315"/>
+      <rect x="102" y="11.5" width="12" height="5" fill="#1f2326" stroke="#0d0f11" stroke-width="1.1"/>
+      <!-- Ammo drum box -->
+      <rect x="44" y="23" width="22" height="15" rx="2" fill="url(#gunOlive)" stroke="#0d0f11" stroke-width="1.5"/>
+      <rect x="48" y="26" width="14" height="3" fill="#ffbb24" opacity="0.72"/>
+      <!-- Bullet belt -->
+      <rect x="48" y="19" width="12" height="4" fill="#c9a13b" stroke="#181307" stroke-width="0.9"/>
+      <!-- Top carry handle -->
+      <path d="M36,9 L40,3 L58,3 L62,9" fill="none" stroke="#30363c" stroke-width="2.6" stroke-linejoin="round"/>
+      <path d="M28,23 L35,23 L32,35 L25,34 Z" fill="#1d2124" stroke="#0d0f11" stroke-width="1.4"/>
+    </g>
+</svg>

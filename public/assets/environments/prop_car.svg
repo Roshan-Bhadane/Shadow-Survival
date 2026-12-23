@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="148" height="78" viewBox="0 0 148 78">
+<defs>
+
+    <linearGradient id="carBody" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#4e585e"/>
+      <stop offset="50%" stop-color="#31383c"/>
+      <stop offset="100%" stop-color="#1e2326"/>
+    </linearGradient>
+</defs>
+
+    <ellipse cx="74" cy="42" rx="68" ry="30" fill="#000" opacity="0.48"/>
+    <g transform="translate(8,8)">
+      <!-- Body shell -->
+      <rect x="0" y="6" width="130" height="50" rx="14" fill="url(#carBody)" stroke="#141618" stroke-width="2.2"/>
+      <!-- Hood creases & rust -->
+      <rect x="92" y="10" width="32" height="42" rx="8" fill="#4b3228" opacity="0.48"/>
+      <line x1="94" y1="18" x2="120" y2="18" stroke="#1f2225" stroke-width="1.4"/>
+      <line x1="94" y1="44" x2="120" y2="44" stroke="#1f2225" stroke-width="1.4"/>
+      <!-- Shattered windshield & rear window -->
+      <polygon points="72,11 92,13 92,49 72,51" fill="#1a2429" stroke="#0d1214" stroke-width="1.5"/>
+      <path d="M78,16 L86,28 L76,38" fill="none" stroke="#6c8791" stroke-width="1" opacity="0.5"/>
+      <polygon points="22,12 38,13 38,49 22,50" fill="#182024" stroke="#0d1214" stroke-width="1.5"/>
+      <!-- Roof -->
+      <rect x="38" y="12" width="34" height="38" rx="4" fill="#3a4347" stroke="#181b1d" stroke-width="1.6"/>
+      <!-- Rust patch on roof -->
+      <ellipse cx="52" cy="24" rx="10" ry="6" fill="#593524" opacity="0.55"/>
+      <!-- Headlights & taillights -->
+      <rect x="126" y="12" width="4" height="10" rx="1" fill="#a89f74" opacity="0.6"/>
+      <rect x="126" y="40" width="4" height="10" rx="1" fill="#a89f74" opacity="0.6"/>
+      <rect x="0" y="12" width="3.5" height="9" rx="1" fill="#701c1c"/>
+      <rect x="0" y="41" width="3.5" height="9" rx="1" fill="#701c1c"/>
+    </g>
+</svg>

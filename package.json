@@ -1,0 +1,19 @@
+{
+  "name": "shadow-survival",
+  "version": "1.0.0",
+  "description": "SHADOW SURVIVAL — 2D Top-Down Zombie Survival Shooter built with Phaser 3 and Vite",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview --port 4174",
+    "test:core": "node tests/run-tests.mjs"
+  },
+  "dependencies": {
+    "phaser": "^3.87.0"
+  },
+  "devDependencies": {
+    "vite": "^6.1.0"
+  }
+}

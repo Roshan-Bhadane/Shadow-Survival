@@ -1,0 +1,258 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="864" height="144" viewBox="0 0 864 144">
+<defs>
+  <clipPath id="f0"><rect x="0" y="0" width="144" height="144"/></clipPath>
+  <clipPath id="f1"><rect x="0" y="0" width="144" height="144"/></clipPath>
+  <clipPath id="f2"><rect x="0" y="0" width="144" height="144"/></clipPath>
+  <clipPath id="f3"><rect x="0" y="0" width="144" height="144"/></clipPath>
+  <clipPath id="f4"><rect x="0" y="0" width="144" height="144"/></clipPath>
+  <clipPath id="f5"><rect x="0" y="0" width="144" height="144"/></clipPath>
+
+    <radialGradient id="plShad" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#000" stop-opacity="0.72"/>
+      <stop offset="70%" stop-color="#000" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#000" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="plBody" cx="42%" cy="38%" r="65%">
+      <stop offset="0%" stop-color="#5d7e39"/>
+      <stop offset="55%" stop-color="#354d21"/>
+      <stop offset="100%" stop-color="#19260f"/>
+    </radialGradient>
+    <radialGradient id="plSac" cx="35%" cy="35%" r="65%">
+      <stop offset="0%" stop-color="#e7ff99"/>
+      <stop offset="45%" stop-color="#98f02e"/>
+      <stop offset="100%" stop-color="#3a7514"/>
+    </radialGradient>
+    <radialGradient id="plAura" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#9eff38" stop-opacity="0.65"/>
+      <stop offset="55%" stop-color="#52b818" stop-opacity="0.25"/>
+      <stop offset="100%" stop-color="#2c6e0a" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="plHurt" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#fff4cc" stop-opacity="0.62"/>
+      <stop offset="60%" stop-color="#9eff38" stop-opacity="0.32"/>
+      <stop offset="100%" stop-color="#2e5900" stop-opacity="0"/>
+    </radialGradient>
+</defs>
+<g transform="translate(0,0)" clip-path="url(#f0)">
+
+      <g transform="translate(68,72) rotate(0)">
+        <ellipse cx="0" cy="3" rx="52" ry="56" fill="url(#plShad)"/>
+        <circle cx="0" cy="0" r="54" fill="url(#plAura)" opacity="0.42"/>
+
+        <!-- Tendrils -->
+        <path d="M-24,-30 Q-42,-44 -34,-54" fill="none" stroke="#364f20" stroke-width="6" stroke-linecap="round"/>
+        <path d="M-24,30 Q-42,44 -34,54" fill="none" stroke="#364f20" stroke-width="6" stroke-linecap="round"/>
+        <path d="M-32,-8 Q-50,-16 -46,4" fill="none" stroke="#456628" stroke-width="5" stroke-linecap="round"/>
+
+        <!-- Bulging spore arms -->
+        <path d="M4,-34 Q26,-38 44,-22 L38,-10 Q20,-24 -2,-20 Z" fill="url(#plBody)" stroke="#121c0b" stroke-width="2"/>
+        <path d="M4,34 Q26,38 44,22 L38,10 Q20,24 -2,20 Z" fill="url(#plBody)" stroke="#121c0b" stroke-width="2"/>
+        <circle cx="40" cy="-16" r="7" fill="url(#plSac)" stroke="#1f3b0d" stroke-width="1.3"/>
+        <circle cx="40" cy="16" r="7" fill="url(#plSac)" stroke="#1f3b0d" stroke-width="1.3"/>
+
+        <!-- Massive bloated body -->
+        <ellipse cx="-2" cy="0" rx="34" ry="38" fill="url(#plBody)" stroke="#101809" stroke-width="2.6"/>
+        <!-- Exposed dark rib plates -->
+        <path d="M6,-24 Q14,-12 6,0 Q14,12 6,24" fill="none" stroke="#22281c" stroke-width="4"/>
+        <!-- Glowing pustule sacs -->
+        <circle cx="-12" cy="-18" r="13" fill="url(#plSac)" stroke="#24420f" stroke-width="1.6"/>
+        <circle cx="-16" cy="15" r="14" fill="url(#plSac)" stroke="#24420f" stroke-width="1.6"/>
+        <circle cx="-24" cy="-2" r="9" fill="url(#plSac)" stroke="#24420f" stroke-width="1.4"/>
+        <circle cx="-14" cy="-21" r="3.4" fill="#f6ffd1" opacity="0.9"/>
+        <circle cx="-19" cy="11" r="3.8" fill="#f6ffd1" opacity="0.9"/>
+
+        <!-- Attack toxic burst -->
+        
+
+        <!-- Mutated crowned skull head -->
+        <circle cx="14" cy="0" r="15.5" fill="url(#plBody)" stroke="#101909" stroke-width="2"/>
+        <circle cx="22" cy="-5.5" r="3.1" fill="#e5ff66"/>
+        <circle cx="22" cy="5.5" r="3.1" fill="#e5ff66"/>
+        <circle cx="25" cy="0" r="2.2" fill="#e5ff66"/>
+        <path d="M12,-14 L18,-22 L21,-12 M12,14 L18,22 L21,12" stroke="#1e2c11" stroke-width="3" fill="none" stroke-linecap="round"/>
+
+        
+      </g>
+</g>
+<g transform="translate(144,0)" clip-path="url(#f1)">
+
+      <g transform="translate(68,70) rotate(-5)">
+        <ellipse cx="0" cy="3" rx="52" ry="56" fill="url(#plShad)"/>
+        <circle cx="0" cy="0" r="58.32" fill="url(#plAura)" opacity="0.42"/>
+
+        <!-- Tendrils -->
+        <path d="M-24,-30 Q-42,-44 -34,-54" fill="none" stroke="#364f20" stroke-width="6" stroke-linecap="round"/>
+        <path d="M-24,30 Q-42,44 -34,54" fill="none" stroke="#364f20" stroke-width="6" stroke-linecap="round"/>
+        <path d="M-32,-8 Q-50,-16 -46,4" fill="none" stroke="#456628" stroke-width="5" stroke-linecap="round"/>
+
+        <!-- Bulging spore arms -->
+        <path d="M4,-34 Q26,-38 44,-22 L38,-10 Q20,-24 -2,-20 Z" fill="url(#plBody)" stroke="#121c0b" stroke-width="2"/>
+        <path d="M4,34 Q26,38 44,22 L38,10 Q20,24 -2,20 Z" fill="url(#plBody)" stroke="#121c0b" stroke-width="2"/>
+        <circle cx="40" cy="-16" r="7.56" fill="url(#plSac)" stroke="#1f3b0d" stroke-width="1.3"/>
+        <circle cx="40" cy="16" r="7.56" fill="url(#plSac)" stroke="#1f3b0d" stroke-width="1.3"/>
+
+        <!-- Massive bloated body -->
+        <ellipse cx="-2" cy="0" rx="34" ry="38" fill="url(#plBody)" stroke="#101809" stroke-width="2.6"/>
+        <!-- Exposed dark rib plates -->
+        <path d="M6,-24 Q14,-12 6,0 Q14,12 6,24" fill="none" stroke="#22281c" stroke-width="4"/>
+        <!-- Glowing pustule sacs -->
+        <circle cx="-12" cy="-18" r="14.04" fill="url(#plSac)" stroke="#24420f" stroke-width="1.6"/>
+        <circle cx="-16" cy="15" r="15.12" fill="url(#plSac)" stroke="#24420f" stroke-width="1.6"/>
+        <circle cx="-24" cy="-2" r="9.72" fill="url(#plSac)" stroke="#24420f" stroke-width="1.4"/>
+        <circle cx="-14" cy="-21" r="3.4" fill="#f6ffd1" opacity="0.9"/>
+        <circle cx="-19" cy="11" r="3.8" fill="#f6ffd1" opacity="0.9"/>
+
+        <!-- Attack toxic burst -->
+        
+
+        <!-- Mutated crowned skull head -->
+        <circle cx="14" cy="0" r="15.5" fill="url(#plBody)" stroke="#101909" stroke-width="2"/>
+        <circle cx="22" cy="-5.5" r="3.1" fill="#e5ff66"/>
+        <circle cx="22" cy="5.5" r="3.1" fill="#e5ff66"/>
+        <circle cx="25" cy="0" r="2.2" fill="#e5ff66"/>
+        <path d="M12,-14 L18,-22 L21,-12 M12,14 L18,22 L21,12" stroke="#1e2c11" stroke-width="3" fill="none" stroke-linecap="round"/>
+
+        
+      </g>
+</g>
+<g transform="translate(288,0)" clip-path="url(#f2)">
+
+      <g transform="translate(68,74) rotate(5)">
+        <ellipse cx="0" cy="3" rx="52" ry="56" fill="url(#plShad)"/>
+        <circle cx="0" cy="0" r="54" fill="url(#plAura)" opacity="0.42"/>
+
+        <!-- Tendrils -->
+        <path d="M-24,-30 Q-42,-44 -34,-54" fill="none" stroke="#364f20" stroke-width="6" stroke-linecap="round"/>
+        <path d="M-24,30 Q-42,44 -34,54" fill="none" stroke="#364f20" stroke-width="6" stroke-linecap="round"/>
+        <path d="M-32,-8 Q-50,-16 -46,4" fill="none" stroke="#456628" stroke-width="5" stroke-linecap="round"/>
+
+        <!-- Bulging spore arms -->
+        <path d="M4,-34 Q26,-38 44,-22 L38,-10 Q20,-24 -2,-20 Z" fill="url(#plBody)" stroke="#121c0b" stroke-width="2"/>
+        <path d="M4,34 Q26,38 44,22 L38,10 Q20,24 -2,20 Z" fill="url(#plBody)" stroke="#121c0b" stroke-width="2"/>
+        <circle cx="40" cy="-16" r="7" fill="url(#plSac)" stroke="#1f3b0d" stroke-width="1.3"/>
+        <circle cx="40" cy="16" r="7" fill="url(#plSac)" stroke="#1f3b0d" stroke-width="1.3"/>
+
+        <!-- Massive bloated body -->
+        <ellipse cx="-2" cy="0" rx="34" ry="38" fill="url(#plBody)" stroke="#101809" stroke-width="2.6"/>
+        <!-- Exposed dark rib plates -->
+        <path d="M6,-24 Q14,-12 6,0 Q14,12 6,24" fill="none" stroke="#22281c" stroke-width="4"/>
+        <!-- Glowing pustule sacs -->
+        <circle cx="-12" cy="-18" r="13" fill="url(#plSac)" stroke="#24420f" stroke-width="1.6"/>
+        <circle cx="-16" cy="15" r="14" fill="url(#plSac)" stroke="#24420f" stroke-width="1.6"/>
+        <circle cx="-24" cy="-2" r="9" fill="url(#plSac)" stroke="#24420f" stroke-width="1.4"/>
+        <circle cx="-14" cy="-21" r="3.4" fill="#f6ffd1" opacity="0.9"/>
+        <circle cx="-19" cy="11" r="3.8" fill="#f6ffd1" opacity="0.9"/>
+
+        <!-- Attack toxic burst -->
+        
+
+        <!-- Mutated crowned skull head -->
+        <circle cx="14" cy="0" r="15.5" fill="url(#plBody)" stroke="#101909" stroke-width="2"/>
+        <circle cx="22" cy="-5.5" r="3.1" fill="#e5ff66"/>
+        <circle cx="22" cy="5.5" r="3.1" fill="#e5ff66"/>
+        <circle cx="25" cy="0" r="2.2" fill="#e5ff66"/>
+        <path d="M12,-14 L18,-22 L21,-12 M12,14 L18,22 L21,12" stroke="#1e2c11" stroke-width="3" fill="none" stroke-linecap="round"/>
+
+        
+      </g>
+</g>
+<g transform="translate(432,0)" clip-path="url(#f3)">
+
+      <g transform="translate(74,72) rotate(0)">
+        <ellipse cx="0" cy="3" rx="52" ry="56" fill="url(#plShad)"/>
+        <circle cx="0" cy="0" r="63.72" fill="url(#plAura)" opacity="0.42"/>
+
+        <!-- Tendrils -->
+        <path d="M-24,-30 Q-42,-44 -34,-54" fill="none" stroke="#364f20" stroke-width="6" stroke-linecap="round"/>
+        <path d="M-24,30 Q-42,44 -34,54" fill="none" stroke="#364f20" stroke-width="6" stroke-linecap="round"/>
+        <path d="M-32,-8 Q-50,-16 -46,4" fill="none" stroke="#456628" stroke-width="5" stroke-linecap="round"/>
+
+        <!-- Bulging spore arms -->
+        <path d="M4,-34 Q26,-38 44,-22 L38,-10 Q20,-24 -2,-20 Z" fill="url(#plBody)" stroke="#121c0b" stroke-width="2"/>
+        <path d="M4,34 Q26,38 44,22 L38,10 Q20,24 -2,20 Z" fill="url(#plBody)" stroke="#121c0b" stroke-width="2"/>
+        <circle cx="40" cy="-16" r="8.26" fill="url(#plSac)" stroke="#1f3b0d" stroke-width="1.3"/>
+        <circle cx="40" cy="16" r="8.26" fill="url(#plSac)" stroke="#1f3b0d" stroke-width="1.3"/>
+
+        <!-- Massive bloated body -->
+        <ellipse cx="-2" cy="0" rx="34" ry="38" fill="url(#plBody)" stroke="#101809" stroke-width="2.6"/>
+        <!-- Exposed dark rib plates -->
+        <path d="M6,-24 Q14,-12 6,0 Q14,12 6,24" fill="none" stroke="#22281c" stroke-width="4"/>
+        <!-- Glowing pustule sacs -->
+        <circle cx="-12" cy="-18" r="15.34" fill="url(#plSac)" stroke="#24420f" stroke-width="1.6"/>
+        <circle cx="-16" cy="15" r="16.52" fill="url(#plSac)" stroke="#24420f" stroke-width="1.6"/>
+        <circle cx="-24" cy="-2" r="10.62" fill="url(#plSac)" stroke="#24420f" stroke-width="1.4"/>
+        <circle cx="-14" cy="-21" r="3.4" fill="#f6ffd1" opacity="0.9"/>
+        <circle cx="-19" cy="11" r="3.8" fill="#f6ffd1" opacity="0.9"/>
+
+        <!-- Attack toxic burst -->
+        
+        <circle cx="52" cy="0" r="24" fill="url(#plAura)" opacity="0.9"/>
+        <circle cx="54" cy="-10" r="5" fill="#b7ff42"/>
+        <circle cx="62" cy="4" r="6" fill="#d0ff6b"/>
+        <circle cx="48" cy="12" r="4" fill="#8ef028"/>
+
+        <!-- Mutated crowned skull head -->
+        <circle cx="14" cy="0" r="15.5" fill="url(#plBody)" stroke="#101909" stroke-width="2"/>
+        <circle cx="22" cy="-5.5" r="3.1" fill="#e5ff66"/>
+        <circle cx="22" cy="5.5" r="3.1" fill="#e5ff66"/>
+        <circle cx="25" cy="0" r="2.2" fill="#e5ff66"/>
+        <path d="M12,-14 L18,-22 L21,-12 M12,14 L18,22 L21,12" stroke="#1e2c11" stroke-width="3" fill="none" stroke-linecap="round"/>
+
+        
+      </g>
+</g>
+<g transform="translate(576,0)" clip-path="url(#f4)">
+
+      <g transform="translate(63,72) rotate(0)">
+        <ellipse cx="0" cy="3" rx="52" ry="56" fill="url(#plShad)"/>
+        <circle cx="0" cy="0" r="54" fill="url(#plAura)" opacity="0.42"/>
+
+        <!-- Tendrils -->
+        <path d="M-24,-30 Q-42,-44 -34,-54" fill="none" stroke="#364f20" stroke-width="6" stroke-linecap="round"/>
+        <path d="M-24,30 Q-42,44 -34,54" fill="none" stroke="#364f20" stroke-width="6" stroke-linecap="round"/>
+        <path d="M-32,-8 Q-50,-16 -46,4" fill="none" stroke="#456628" stroke-width="5" stroke-linecap="round"/>
+
+        <!-- Bulging spore arms -->
+        <path d="M4,-34 Q26,-38 44,-22 L38,-10 Q20,-24 -2,-20 Z" fill="url(#plBody)" stroke="#121c0b" stroke-width="2"/>
+        <path d="M4,34 Q26,38 44,22 L38,10 Q20,24 -2,20 Z" fill="url(#plBody)" stroke="#121c0b" stroke-width="2"/>
+        <circle cx="40" cy="-16" r="7" fill="url(#plSac)" stroke="#1f3b0d" stroke-width="1.3"/>
+        <circle cx="40" cy="16" r="7" fill="url(#plSac)" stroke="#1f3b0d" stroke-width="1.3"/>
+
+        <!-- Massive bloated body -->
+        <ellipse cx="-2" cy="0" rx="34" ry="38" fill="url(#plBody)" stroke="#101809" stroke-width="2.6"/>
+        <!-- Exposed dark rib plates -->
+        <path d="M6,-24 Q14,-12 6,0 Q14,12 6,24" fill="none" stroke="#22281c" stroke-width="4"/>
+        <!-- Glowing pustule sacs -->
+        <circle cx="-12" cy="-18" r="13" fill="url(#plSac)" stroke="#24420f" stroke-width="1.6"/>
+        <circle cx="-16" cy="15" r="14" fill="url(#plSac)" stroke="#24420f" stroke-width="1.6"/>
+        <circle cx="-24" cy="-2" r="9" fill="url(#plSac)" stroke="#24420f" stroke-width="1.4"/>
+        <circle cx="-14" cy="-21" r="3.4" fill="#f6ffd1" opacity="0.9"/>
+        <circle cx="-19" cy="11" r="3.8" fill="#f6ffd1" opacity="0.9"/>
+
+        <!-- Attack toxic burst -->
+        
+
+        <!-- Mutated crowned skull head -->
+        <circle cx="14" cy="0" r="15.5" fill="url(#plBody)" stroke="#101909" stroke-width="2"/>
+        <circle cx="22" cy="-5.5" r="3.1" fill="#e5ff66"/>
+        <circle cx="22" cy="5.5" r="3.1" fill="#e5ff66"/>
+        <circle cx="25" cy="0" r="2.2" fill="#e5ff66"/>
+        <path d="M12,-14 L18,-22 L21,-12 M12,14 L18,22 L21,12" stroke="#1e2c11" stroke-width="3" fill="none" stroke-linecap="round"/>
+
+        <circle cx="0" cy="0" r="48" fill="url(#plHurt)"/>
+      </g>
+</g>
+<g transform="translate(720,0)" clip-path="url(#f5)">
+
+        <ellipse cx="72" cy="72" rx="60" ry="46" fill="#2c5c10" opacity="0.88"/>
+        <ellipse cx="68" cy="70" rx="44" ry="30" fill="#6bd424" opacity="0.58"/>
+        <circle cx="48" cy="54" r="10" fill="#9eff38" opacity="0.45"/>
+        <circle cx="96" cy="84" r="12" fill="#9eff38" opacity="0.4"/>
+        <g transform="translate(70,70) rotate(14) scale(0.9)">
+          <ellipse cx="0" cy="0" rx="36" ry="38" fill="url(#plBody)" stroke="#121d09" stroke-width="2.4"/>
+          <circle cx="-12" cy="-14" r="11" fill="url(#plSac)" opacity="0.72"/>
+          <circle cx="-14" cy="14" r="9" fill="url(#plSac)" opacity="0.65"/>
+          <circle cx="14" cy="0" r="14" fill="#273a17" stroke="#101808" stroke-width="2"/>
+        </g>
+</g>
+</svg>

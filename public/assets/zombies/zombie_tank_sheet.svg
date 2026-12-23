@@ -1,0 +1,329 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="576" height="96" viewBox="0 0 576 96">
+<defs>
+  <clipPath id="f0"><rect x="0" y="0" width="96" height="96"/></clipPath>
+  <clipPath id="f1"><rect x="0" y="0" width="96" height="96"/></clipPath>
+  <clipPath id="f2"><rect x="0" y="0" width="96" height="96"/></clipPath>
+  <clipPath id="f3"><rect x="0" y="0" width="96" height="96"/></clipPath>
+  <clipPath id="f4"><rect x="0" y="0" width="96" height="96"/></clipPath>
+  <clipPath id="f5"><rect x="0" y="0" width="96" height="96"/></clipPath>
+
+  <radialGradient id="zShad" cx="50%" cy="50%" r="50%">
+    <stop offset="0%" stop-color="#000" stop-opacity="0.62"/>
+    <stop offset="75%" stop-color="#000" stop-opacity="0.22"/>
+    <stop offset="100%" stop-color="#000" stop-opacity="0"/>
+  </radialGradient>
+  <radialGradient id="zHead" cx="38%" cy="35%" r="65%">
+    <stop offset="0%" stop-color="#8a8275"/>
+    <stop offset="60%" stop-color="#5d554b"/>
+    <stop offset="100%" stop-color="#302b25"/>
+  </radialGradient>
+  <linearGradient id="zBody" x1="0%" y1="0%" x2="100%" y2="100%">
+    <stop offset="0%" stop-color="#4f514f"/>
+    <stop offset="65%" stop-color="#313433"/>
+    <stop offset="100%" stop-color="#1b1c1b"/>
+  </linearGradient>
+  <radialGradient id="zGlow" cx="50%" cy="50%" r="50%">
+    <stop offset="0%" stop-color="#ffb042" stop-opacity="0.95"/>
+    <stop offset="55%" stop-color="#ffb042" stop-opacity="0.32"/>
+    <stop offset="100%" stop-color="#ffb042" stop-opacity="0"/>
+  </radialGradient>
+  <radialGradient id="zHurt" cx="50%" cy="50%" r="50%">
+    <stop offset="0%" stop-color="#ffe5e5" stop-opacity="0.65"/>
+    <stop offset="60%" stop-color="#ff2e3b" stop-opacity="0.35"/>
+    <stop offset="100%" stop-color="#700008" stop-opacity="0"/>
+  </radialGradient>
+</defs>
+<g transform="translate(0,0)" clip-path="url(#f0)">
+
+    <g transform="translate(45,48) rotate(0) scale(1.16)">
+      <ellipse cx="0" cy="2" rx="25" ry="28" fill="url(#zShad)"/>
+
+      <!-- Shuffling feet -->
+      <ellipse cx="-3" cy="-12.4" rx="7" ry="4" fill="#191b18" stroke="#0b0c0a" stroke-width="1"/>
+      <ellipse cx="-3" cy="12.4" rx="7" ry="4" fill="#191b18" stroke="#0b0c0a" stroke-width="1"/>
+
+      <!-- Arms reaching forward -->
+      <path d="M-2,-19 Q9.45,-16 21,-10 L19,-5 Q8.4,-10 -4,-13 Z"
+            fill="url(#zHead)" stroke="#111310" stroke-width="1.4"/>
+      <path d="M-2,19 Q9.45,16 21,10 L19,5 Q8.4,10 -4,13 Z"
+            fill="url(#zHead)" stroke="#111310" stroke-width="1.4"/>
+
+      <!-- Claws / stained fingers -->
+      <path d="M21,-10 l4,-2 M21,-8 l5,0 M20,-6 l4,2"
+            stroke="#2f2924" stroke-width="1.6" stroke-linecap="round"/>
+      <path d="M21,10 l4,2 M21,8 l5,0 M20,6 l4,-2"
+            stroke="#2f2924" stroke-width="1.6" stroke-linecap="round"/>
+
+      <!-- Torso -->
+      <path d="M-15,-17.6 C-2,-23 9.75,-18.4 12.75,-11 L12.75,11 C9.75,18.4 -2,23 -15,17.6 C-19,8 -19,-8 -15,-17.6 Z"
+            fill="url(#zBody)" stroke="#10120f" stroke-width="1.8"/>
+
+      <!-- Tattered / grime / gore detail -->
+      <path d="M-8,-12 Q-1,-2 -6,11" fill="none" stroke="#4d1012" stroke-width="2.6" opacity="0.68"/>
+      <circle cx="-6" cy="-5" r="3" fill="#4d1012" opacity="0.45"/>
+      <circle cx="-4" cy="7" r="2.2" fill="#1b1c1b" opacity="0.7"/>
+
+      
+      <rect x="-11" y="-21" width="16" height="8" rx="2.5" fill="#444849" stroke="#141616" stroke-width="1.4"/>
+      <rect x="-11" y="13" width="16" height="8" rx="2.5" fill="#444849" stroke="#141616" stroke-width="1.4"/>
+      <line x1="-10" y1="-17" x2="4" y2="-17" stroke="#6c7275" stroke-width="1"/>
+      <line x1="-10" y1="17" x2="4" y2="17" stroke="#6c7275" stroke-width="1"/>
+      <path d="M-14,-8 L-8,-12 L-4,0 L-9,11 L-15,7 Z" fill="#2b2e2d" stroke="#111212" stroke-width="1.3"/>
+      <circle cx="-8" cy="-4" r="1.4" fill="#888"/>
+      <circle cx="-8" cy="5" r="1.4" fill="#888"/>
+
+      <!-- Head -->
+      <g transform="translate(2, 0)">
+        <circle cx="0" cy="0" r="10.6" fill="url(#zHead)" stroke="#0f120e" stroke-width="1.6"/>
+        <path d="M-7,-8 L6,-7 L8,7 L-7,8 Z" fill="#3a3d3c" stroke="#111" stroke-width="1.1" opacity="0.65"/>
+        <!-- Glowing eyes -->
+        <circle cx="6.57" cy="-3.6" r="1.8" fill="#ffb042"/>
+        <circle cx="6.57" cy="3.6" r="1.8" fill="#ffb042"/>
+        <circle cx="6.57" cy="-3.6" r="4.32" fill="url(#zGlow)" opacity="0.75"/>
+        <circle cx="6.57" cy="3.6" r="4.32" fill="url(#zGlow)" opacity="0.75"/>
+      </g>
+
+      
+      
+    </g>
+</g>
+<g transform="translate(96,0)" clip-path="url(#f1)">
+
+    <g transform="translate(45,46.6) rotate(-7) scale(1.16)">
+      <ellipse cx="0" cy="2" rx="25" ry="28" fill="url(#zShad)"/>
+
+      <!-- Shuffling feet -->
+      <ellipse cx="-8" cy="-12.4" rx="7" ry="4" fill="#191b18" stroke="#0b0c0a" stroke-width="1"/>
+      <ellipse cx="2" cy="12.4" rx="7" ry="4" fill="#191b18" stroke="#0b0c0a" stroke-width="1"/>
+
+      <!-- Arms reaching forward -->
+      <path d="M-2,-19 Q7.2,-16 16,-10 L14,-5 Q6.4,-10 -4,-13 Z"
+            fill="url(#zHead)" stroke="#111310" stroke-width="1.4"/>
+      <path d="M-2,19 Q11.7,16 26,10 L24,5 Q10.4,10 -4,13 Z"
+            fill="url(#zHead)" stroke="#111310" stroke-width="1.4"/>
+
+      <!-- Claws / stained fingers -->
+      <path d="M16,-10 l4,-2 M16,-8 l5,0 M15,-6 l4,2"
+            stroke="#2f2924" stroke-width="1.6" stroke-linecap="round"/>
+      <path d="M26,10 l4,2 M26,8 l5,0 M25,6 l4,-2"
+            stroke="#2f2924" stroke-width="1.6" stroke-linecap="round"/>
+
+      <!-- Torso -->
+      <path d="M-15,-17.6 C-2,-23 9.75,-18.4 12.75,-11 L12.75,11 C9.75,18.4 -2,23 -15,17.6 C-19,8 -19,-8 -15,-17.6 Z"
+            fill="url(#zBody)" stroke="#10120f" stroke-width="1.8"/>
+
+      <!-- Tattered / grime / gore detail -->
+      <path d="M-8,-12 Q-1,-2 -6,11" fill="none" stroke="#4d1012" stroke-width="2.6" opacity="0.68"/>
+      <circle cx="-6" cy="-5" r="3" fill="#4d1012" opacity="0.45"/>
+      <circle cx="-4" cy="7" r="2.2" fill="#1b1c1b" opacity="0.7"/>
+
+      
+      <rect x="-11" y="-21" width="16" height="8" rx="2.5" fill="#444849" stroke="#141616" stroke-width="1.4"/>
+      <rect x="-11" y="13" width="16" height="8" rx="2.5" fill="#444849" stroke="#141616" stroke-width="1.4"/>
+      <line x1="-10" y1="-17" x2="4" y2="-17" stroke="#6c7275" stroke-width="1"/>
+      <line x1="-10" y1="17" x2="4" y2="17" stroke="#6c7275" stroke-width="1"/>
+      <path d="M-14,-8 L-8,-12 L-4,0 L-9,11 L-15,7 Z" fill="#2b2e2d" stroke="#111212" stroke-width="1.3"/>
+      <circle cx="-8" cy="-4" r="1.4" fill="#888"/>
+      <circle cx="-8" cy="5" r="1.4" fill="#888"/>
+
+      <!-- Head -->
+      <g transform="translate(2, 0)">
+        <circle cx="0" cy="0" r="10.6" fill="url(#zHead)" stroke="#0f120e" stroke-width="1.6"/>
+        <path d="M-7,-8 L6,-7 L8,7 L-7,8 Z" fill="#3a3d3c" stroke="#111" stroke-width="1.1" opacity="0.65"/>
+        <!-- Glowing eyes -->
+        <circle cx="6.57" cy="-3.6" r="1.8" fill="#ffb042"/>
+        <circle cx="6.57" cy="3.6" r="1.8" fill="#ffb042"/>
+        <circle cx="6.57" cy="-3.6" r="4.32" fill="url(#zGlow)" opacity="0.75"/>
+        <circle cx="6.57" cy="3.6" r="4.32" fill="url(#zGlow)" opacity="0.75"/>
+      </g>
+
+      
+      
+    </g>
+</g>
+<g transform="translate(192,0)" clip-path="url(#f2)">
+
+    <g transform="translate(45,49.4) rotate(7) scale(1.16)">
+      <ellipse cx="0" cy="2" rx="25" ry="28" fill="url(#zShad)"/>
+
+      <!-- Shuffling feet -->
+      <ellipse cx="2" cy="-12.4" rx="7" ry="4" fill="#191b18" stroke="#0b0c0a" stroke-width="1"/>
+      <ellipse cx="-8" cy="12.4" rx="7" ry="4" fill="#191b18" stroke="#0b0c0a" stroke-width="1"/>
+
+      <!-- Arms reaching forward -->
+      <path d="M-2,-19 Q11.7,-16 26,-10 L24,-5 Q10.4,-10 -4,-13 Z"
+            fill="url(#zHead)" stroke="#111310" stroke-width="1.4"/>
+      <path d="M-2,19 Q7.2,16 16,10 L14,5 Q6.4,10 -4,13 Z"
+            fill="url(#zHead)" stroke="#111310" stroke-width="1.4"/>
+
+      <!-- Claws / stained fingers -->
+      <path d="M26,-10 l4,-2 M26,-8 l5,0 M25,-6 l4,2"
+            stroke="#2f2924" stroke-width="1.6" stroke-linecap="round"/>
+      <path d="M16,10 l4,2 M16,8 l5,0 M15,6 l4,-2"
+            stroke="#2f2924" stroke-width="1.6" stroke-linecap="round"/>
+
+      <!-- Torso -->
+      <path d="M-15,-17.6 C-2,-23 9.75,-18.4 12.75,-11 L12.75,11 C9.75,18.4 -2,23 -15,17.6 C-19,8 -19,-8 -15,-17.6 Z"
+            fill="url(#zBody)" stroke="#10120f" stroke-width="1.8"/>
+
+      <!-- Tattered / grime / gore detail -->
+      <path d="M-8,-12 Q-1,-2 -6,11" fill="none" stroke="#4d1012" stroke-width="2.6" opacity="0.68"/>
+      <circle cx="-6" cy="-5" r="3" fill="#4d1012" opacity="0.45"/>
+      <circle cx="-4" cy="7" r="2.2" fill="#1b1c1b" opacity="0.7"/>
+
+      
+      <rect x="-11" y="-21" width="16" height="8" rx="2.5" fill="#444849" stroke="#141616" stroke-width="1.4"/>
+      <rect x="-11" y="13" width="16" height="8" rx="2.5" fill="#444849" stroke="#141616" stroke-width="1.4"/>
+      <line x1="-10" y1="-17" x2="4" y2="-17" stroke="#6c7275" stroke-width="1"/>
+      <line x1="-10" y1="17" x2="4" y2="17" stroke="#6c7275" stroke-width="1"/>
+      <path d="M-14,-8 L-8,-12 L-4,0 L-9,11 L-15,7 Z" fill="#2b2e2d" stroke="#111212" stroke-width="1.3"/>
+      <circle cx="-8" cy="-4" r="1.4" fill="#888"/>
+      <circle cx="-8" cy="5" r="1.4" fill="#888"/>
+
+      <!-- Head -->
+      <g transform="translate(2, 0)">
+        <circle cx="0" cy="0" r="10.6" fill="url(#zHead)" stroke="#0f120e" stroke-width="1.6"/>
+        <path d="M-7,-8 L6,-7 L8,7 L-7,8 Z" fill="#3a3d3c" stroke="#111" stroke-width="1.1" opacity="0.65"/>
+        <!-- Glowing eyes -->
+        <circle cx="6.57" cy="-3.6" r="1.8" fill="#ffb042"/>
+        <circle cx="6.57" cy="3.6" r="1.8" fill="#ffb042"/>
+        <circle cx="6.57" cy="-3.6" r="4.32" fill="url(#zGlow)" opacity="0.75"/>
+        <circle cx="6.57" cy="3.6" r="4.32" fill="url(#zGlow)" opacity="0.75"/>
+      </g>
+
+      
+      
+    </g>
+</g>
+<g transform="translate(288,0)" clip-path="url(#f3)">
+
+    <g transform="translate(51,48) rotate(3) scale(1.16)">
+      <ellipse cx="0" cy="2" rx="25" ry="28" fill="url(#zShad)"/>
+
+      <!-- Shuffling feet -->
+      <ellipse cx="-3" cy="-12.4" rx="7" ry="4" fill="#191b18" stroke="#0b0c0a" stroke-width="1"/>
+      <ellipse cx="-3" cy="12.4" rx="7" ry="4" fill="#191b18" stroke="#0b0c0a" stroke-width="1"/>
+
+      <!-- Arms reaching forward -->
+      <path d="M-2,-19 Q13.5,-13 30,-7 L28,-2 Q12,-7 -4,-13 Z"
+            fill="url(#zHead)" stroke="#111310" stroke-width="1.4"/>
+      <path d="M-2,19 Q14.4,13 32,7 L30,2 Q12.8,7 -4,13 Z"
+            fill="url(#zHead)" stroke="#111310" stroke-width="1.4"/>
+
+      <!-- Claws / stained fingers -->
+      <path d="M30,-7 l4,-2 M30,-5 l5,0 M29,-3 l4,2"
+            stroke="#2f2924" stroke-width="1.6" stroke-linecap="round"/>
+      <path d="M32,7 l4,2 M32,5 l5,0 M31,3 l4,-2"
+            stroke="#2f2924" stroke-width="1.6" stroke-linecap="round"/>
+
+      <!-- Torso -->
+      <path d="M-15,-17.6 C-2,-23 9.75,-18.4 12.75,-11 L12.75,11 C9.75,18.4 -2,23 -15,17.6 C-19,8 -19,-8 -15,-17.6 Z"
+            fill="url(#zBody)" stroke="#10120f" stroke-width="1.8"/>
+
+      <!-- Tattered / grime / gore detail -->
+      <path d="M-8,-12 Q-1,-2 -6,11" fill="none" stroke="#4d1012" stroke-width="2.6" opacity="0.68"/>
+      <circle cx="-6" cy="-5" r="3" fill="#4d1012" opacity="0.45"/>
+      <circle cx="-4" cy="7" r="2.2" fill="#1b1c1b" opacity="0.7"/>
+
+      
+      <rect x="-11" y="-21" width="16" height="8" rx="2.5" fill="#444849" stroke="#141616" stroke-width="1.4"/>
+      <rect x="-11" y="13" width="16" height="8" rx="2.5" fill="#444849" stroke="#141616" stroke-width="1.4"/>
+      <line x1="-10" y1="-17" x2="4" y2="-17" stroke="#6c7275" stroke-width="1"/>
+      <line x1="-10" y1="17" x2="4" y2="17" stroke="#6c7275" stroke-width="1"/>
+      <path d="M-14,-8 L-8,-12 L-4,0 L-9,11 L-15,7 Z" fill="#2b2e2d" stroke="#111212" stroke-width="1.3"/>
+      <circle cx="-8" cy="-4" r="1.4" fill="#888"/>
+      <circle cx="-8" cy="5" r="1.4" fill="#888"/>
+
+      <!-- Head -->
+      <g transform="translate(4, 0)">
+        <circle cx="0" cy="0" r="10.6" fill="url(#zHead)" stroke="#0f120e" stroke-width="1.6"/>
+        <path d="M-7,-8 L6,-7 L8,7 L-7,8 Z" fill="#3a3d3c" stroke="#111" stroke-width="1.1" opacity="0.65"/>
+        <!-- Glowing eyes -->
+        <circle cx="6.57" cy="-3.6" r="1.8" fill="#ffb042"/>
+        <circle cx="6.57" cy="3.6" r="1.8" fill="#ffb042"/>
+        <circle cx="6.57" cy="-3.6" r="4.32" fill="url(#zGlow)" opacity="0.75"/>
+        <circle cx="6.57" cy="3.6" r="4.32" fill="url(#zGlow)" opacity="0.75"/>
+      </g>
+
+      <path d="M32,-10 Q36,0 34,10" fill="none" stroke="#ffb042" stroke-width="1.8" opacity="0.45"/>
+      
+    </g>
+</g>
+<g transform="translate(384,0)" clip-path="url(#f4)">
+
+    <g transform="translate(40,48) rotate(-12) scale(1.16)">
+      <ellipse cx="0" cy="2" rx="25" ry="28" fill="url(#zShad)"/>
+
+      <!-- Shuffling feet -->
+      <ellipse cx="-3" cy="-12.4" rx="7" ry="4" fill="#191b18" stroke="#0b0c0a" stroke-width="1"/>
+      <ellipse cx="-3" cy="12.4" rx="7" ry="4" fill="#191b18" stroke="#0b0c0a" stroke-width="1"/>
+
+      <!-- Arms reaching forward -->
+      <path d="M-2,-19 Q9.45,-16 21,-10 L19,-5 Q8.4,-10 -4,-13 Z"
+            fill="url(#zHead)" stroke="#111310" stroke-width="1.4"/>
+      <path d="M-2,19 Q9.45,16 21,10 L19,5 Q8.4,10 -4,13 Z"
+            fill="url(#zHead)" stroke="#111310" stroke-width="1.4"/>
+
+      <!-- Claws / stained fingers -->
+      <path d="M21,-10 l4,-2 M21,-8 l5,0 M20,-6 l4,2"
+            stroke="#2f2924" stroke-width="1.6" stroke-linecap="round"/>
+      <path d="M21,10 l4,2 M21,8 l5,0 M20,6 l4,-2"
+            stroke="#2f2924" stroke-width="1.6" stroke-linecap="round"/>
+
+      <!-- Torso -->
+      <path d="M-15,-17.6 C-2,-23 9.75,-18.4 12.75,-11 L12.75,11 C9.75,18.4 -2,23 -15,17.6 C-19,8 -19,-8 -15,-17.6 Z"
+            fill="url(#zBody)" stroke="#10120f" stroke-width="1.8"/>
+
+      <!-- Tattered / grime / gore detail -->
+      <path d="M-8,-12 Q-1,-2 -6,11" fill="none" stroke="#4d1012" stroke-width="2.6" opacity="0.68"/>
+      <circle cx="-6" cy="-5" r="3" fill="#4d1012" opacity="0.45"/>
+      <circle cx="-4" cy="7" r="2.2" fill="#1b1c1b" opacity="0.7"/>
+
+      
+      <rect x="-11" y="-21" width="16" height="8" rx="2.5" fill="#444849" stroke="#141616" stroke-width="1.4"/>
+      <rect x="-11" y="13" width="16" height="8" rx="2.5" fill="#444849" stroke="#141616" stroke-width="1.4"/>
+      <line x1="-10" y1="-17" x2="4" y2="-17" stroke="#6c7275" stroke-width="1"/>
+      <line x1="-10" y1="17" x2="4" y2="17" stroke="#6c7275" stroke-width="1"/>
+      <path d="M-14,-8 L-8,-12 L-4,0 L-9,11 L-15,7 Z" fill="#2b2e2d" stroke="#111212" stroke-width="1.3"/>
+      <circle cx="-8" cy="-4" r="1.4" fill="#888"/>
+      <circle cx="-8" cy="5" r="1.4" fill="#888"/>
+
+      <!-- Head -->
+      <g transform="translate(2, 0)">
+        <circle cx="0" cy="0" r="10.6" fill="url(#zHead)" stroke="#0f120e" stroke-width="1.6"/>
+        <path d="M-7,-8 L6,-7 L8,7 L-7,8 Z" fill="#3a3d3c" stroke="#111" stroke-width="1.1" opacity="0.65"/>
+        <!-- Glowing eyes -->
+        <circle cx="6.57" cy="-3.6" r="1.8" fill="#ffb042"/>
+        <circle cx="6.57" cy="3.6" r="1.8" fill="#ffb042"/>
+        <circle cx="6.57" cy="-3.6" r="4.32" fill="url(#zGlow)" opacity="0.75"/>
+        <circle cx="6.57" cy="3.6" r="4.32" fill="url(#zGlow)" opacity="0.75"/>
+      </g>
+
+      
+      <circle cx="0" cy="0" r="26" fill="url(#zHurt)"/>
+    </g>
+</g>
+<g transform="translate(480,0)" clip-path="url(#f5)">
+
+      <ellipse cx="48" cy="50" rx="30.16" ry="22.04" fill="#4d1012" opacity="0.88"/>
+      <ellipse cx="42" cy="46" rx="18.56" ry="13.92" fill="#78191e" opacity="0.68"/>
+      <circle cx="66" cy="58" r="4.5" fill="#4d1012" opacity="0.7"/>
+      <circle cx="30" cy="36" r="3.5" fill="#4d1012" opacity="0.65"/>
+      <g transform="translate(46,48) rotate(12) scale(1.07)">
+        <path d="M-8,-20 L-24,-28 L-27,-20 L-11,-8 Z" fill="#302b25" stroke="#101210" stroke-width="1.2"/>
+        <path d="M-8,20 L-22,30 L-26,22 L-12,8 Z" fill="#302b25" stroke="#101210" stroke-width="1.2"/>
+        <ellipse cx="-2" cy="0" rx="15" ry="20" fill="url(#zBody)" stroke="#111310" stroke-width="1.6"/>
+        <path d="M4,-17 L22,-24 L24,-17 L8,-5 Z" fill="#5d554b" stroke="#101210" stroke-width="1.2"/>
+        <path d="M4,17 L24,19 L22,26 L8,6 Z" fill="#5d554b" stroke="#101210" stroke-width="1.2"/>
+        <circle cx="7" cy="-1" r="10.6" fill="url(#zHead)" stroke="#101210" stroke-width="1.4" opacity="0.85"/>
+        
+      <rect x="-11" y="-21" width="16" height="8" rx="2.5" fill="#444849" stroke="#141616" stroke-width="1.4"/>
+      <rect x="-11" y="13" width="16" height="8" rx="2.5" fill="#444849" stroke="#141616" stroke-width="1.4"/>
+      <line x1="-10" y1="-17" x2="4" y2="-17" stroke="#6c7275" stroke-width="1"/>
+      <line x1="-10" y1="17" x2="4" y2="17" stroke="#6c7275" stroke-width="1"/>
+      <path d="M-14,-8 L-8,-12 L-4,0 L-9,11 L-15,7 Z" fill="#2b2e2d" stroke="#111212" stroke-width="1.3"/>
+      <circle cx="-8" cy="-4" r="1.4" fill="#888"/>
+      <circle cx="-8" cy="5" r="1.4" fill="#888"/>
+      </g>
+</g>
+</svg>

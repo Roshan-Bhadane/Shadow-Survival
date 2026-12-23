@@ -1,0 +1,333 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="864" height="144" viewBox="0 0 864 144">
+<defs>
+  <clipPath id="f0"><rect x="0" y="0" width="144" height="144"/></clipPath>
+  <clipPath id="f1"><rect x="0" y="0" width="144" height="144"/></clipPath>
+  <clipPath id="f2"><rect x="0" y="0" width="144" height="144"/></clipPath>
+  <clipPath id="f3"><rect x="0" y="0" width="144" height="144"/></clipPath>
+  <clipPath id="f4"><rect x="0" y="0" width="144" height="144"/></clipPath>
+  <clipPath id="f5"><rect x="0" y="0" width="144" height="144"/></clipPath>
+
+    <radialGradient id="bShad" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#000" stop-opacity="0.72"/>
+      <stop offset="70%" stop-color="#000" stop-opacity="0.32"/>
+      <stop offset="100%" stop-color="#000" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="bSkin" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#9e7f76"/>
+      <stop offset="55%" stop-color="#694d47"/>
+      <stop offset="100%" stop-color="#362421"/>
+    </linearGradient>
+    <linearGradient id="bApron" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#4e3d35"/>
+      <stop offset="50%" stop-color="#2c201b"/>
+      <stop offset="100%" stop-color="#170f0c"/>
+    </linearGradient>
+    <linearGradient id="bBlade" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#d4d7db"/>
+      <stop offset="55%" stop-color="#7c8085"/>
+      <stop offset="100%" stop-color="#34373b"/>
+    </linearGradient>
+    <radialGradient id="bHurt" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#ffcccc" stop-opacity="0.62"/>
+      <stop offset="60%" stop-color="#ff2636" stop-opacity="0.32"/>
+      <stop offset="100%" stop-color="#550006" stop-opacity="0"/>
+    </radialGradient>
+</defs>
+<g transform="translate(0,0)" clip-path="url(#f0)">
+
+      <g transform="translate(68,72) rotate(0)">
+        <ellipse cx="0" cy="4" rx="46" ry="52" fill="url(#bShad)"/>
+        <!-- Heavy boots -->
+        <ellipse cx="-8" cy="-26" rx="13" ry="7.5" fill="#191615" stroke="#0b0908" stroke-width="1.5"/>
+        <ellipse cx="-8" cy="26" rx="13" ry="7.5" fill="#191615" stroke="#0b0908" stroke-width="1.5"/>
+
+        <!-- Left hooked arm -->
+        <path d="M0,-32 Q24,-34 38,-22 L33,-12 Q18,-22 -4,-20 Z" fill="url(#bSkin)" stroke="#160f0d" stroke-width="2"/>
+        <path d="M36,-21 C46,-21 49,-12 40,-10" fill="none" stroke="#c0c4c8" stroke-width="4" stroke-linecap="round"/>
+
+        <!-- Massive torso + leather apron -->
+        <path d="M-28,-38 C-4,-46 20,-38 26,-24 L26,24 C20,38 -4,46 -28,38 C-38,20 -38,-20 -28,-38 Z"
+              fill="url(#bApron)" stroke="#120c0a" stroke-width="2.6"/>
+        <!-- Blood splatter across apron -->
+        <path d="M-12,-28 L16,-14 L12,24 L-18,16 Z" fill="#5e0d14" opacity="0.58"/>
+        <circle cx="2" cy="10" r="9" fill="#7c0e17" opacity="0.62"/>
+        <circle cx="-12" cy="-12" r="6" fill="#720d15" opacity="0.52"/>
+        <!-- Iron spiked pauldrons -->
+        <path d="M-18,-42 L-6,-48 L12,-38 L4,-26 L-18,-28 Z" fill="#4f5459" stroke="#181a1c" stroke-width="1.8"/>
+        <polygon points="-10,-46 -14,-56 -4,-44" fill="#9ea3a8" stroke="#1d1f21" stroke-width="1.2"/>
+        <polygon points="0,-43 -1,-54 7,-40" fill="#9ea3a8" stroke="#1d1f21" stroke-width="1.2"/>
+        <path d="M-18,42 L-6,48 L12,38 L4,26 L-18,28 Z" fill="#4f5459" stroke="#181a1c" stroke-width="1.8"/>
+        <polygon points="-10,46 -14,56 -4,44" fill="#9ea3a8" stroke="#1d1f21" stroke-width="1.2"/>
+        <polygon points="0,43 -1,54 7,40" fill="#9ea3a8" stroke="#1d1f21" stroke-width="1.2"/>
+
+        <!-- Right cleaver arm -->
+        <g transform="translate(8, 28) rotate(0)">
+          <path d="M-10,-6 Q14,-4 28,2 L25,13 Q10,8 -10,6 Z" fill="url(#bSkin)" stroke="#160f0d" stroke-width="2"/>
+          <!-- Spiked giant cleaver -->
+          <g transform="translate(22, 6)">
+            <rect x="-8" y="-3.5" width="22" height="7" rx="1.5" fill="#4c3123" stroke="#170e0a" stroke-width="1.4"/>
+            <path d="M12,-14 L46,-8 L42,16 L12,12 Z" fill="url(#bBlade)" stroke="#1b1d20" stroke-width="1.8"/>
+            <path d="M18,5 L42,13 L42,16 L12,12 Z" fill="#960f19" opacity="0.88"/>
+            <polygon points="24,-12 28,-20 32,-10" fill="#b7bcc2" stroke="#1b1d20" stroke-width="1"/>
+            <polygon points="34,-10 40,-18 41,-8" fill="#b7bcc2" stroke="#1b1d20" stroke-width="1"/>
+            <circle cx="38" cy="-2" r="3" fill="#212428"/>
+          </g>
+        </g>
+
+        <!-- Heavy slash arc on attack -->
+        
+
+        <!-- Iron-masked head -->
+        <circle cx="4" cy="0" r="17" fill="url(#bSkin)" stroke="#160f0d" stroke-width="2"/>
+        <path d="M-2,-15 C14,-15 21,-7 21,0 C21,7 14,15 -2,15 C4,6 4,-6 -2,-15 Z" fill="#52565c" stroke="#181a1c" stroke-width="1.8"/>
+        <rect x="11" y="-7.5" width="4.5" height="5" rx="1" fill="#ff2636"/>
+        <rect x="11" y="2.5" width="4.5" height="5" rx="1" fill="#ff2636"/>
+        <!-- Bolts -->
+        <circle cx="5" cy="-10" r="1.6" fill="#9fa4ab"/>
+        <circle cx="5" cy="10" r="1.6" fill="#9fa4ab"/>
+
+        
+      </g>
+</g>
+<g transform="translate(144,0)" clip-path="url(#f1)">
+
+      <g transform="translate(68,70) rotate(-4)">
+        <ellipse cx="0" cy="4" rx="46" ry="52" fill="url(#bShad)"/>
+        <!-- Heavy boots -->
+        <ellipse cx="-16" cy="-26" rx="13" ry="7.5" fill="#191615" stroke="#0b0908" stroke-width="1.5"/>
+        <ellipse cx="0" cy="26" rx="13" ry="7.5" fill="#191615" stroke="#0b0908" stroke-width="1.5"/>
+
+        <!-- Left hooked arm -->
+        <path d="M0,-32 Q24,-34 38,-22 L33,-12 Q18,-22 -4,-20 Z" fill="url(#bSkin)" stroke="#160f0d" stroke-width="2"/>
+        <path d="M36,-21 C46,-21 49,-12 40,-10" fill="none" stroke="#c0c4c8" stroke-width="4" stroke-linecap="round"/>
+
+        <!-- Massive torso + leather apron -->
+        <path d="M-28,-38 C-4,-46 20,-38 26,-24 L26,24 C20,38 -4,46 -28,38 C-38,20 -38,-20 -28,-38 Z"
+              fill="url(#bApron)" stroke="#120c0a" stroke-width="2.6"/>
+        <!-- Blood splatter across apron -->
+        <path d="M-12,-28 L16,-14 L12,24 L-18,16 Z" fill="#5e0d14" opacity="0.58"/>
+        <circle cx="2" cy="10" r="9" fill="#7c0e17" opacity="0.62"/>
+        <circle cx="-12" cy="-12" r="6" fill="#720d15" opacity="0.52"/>
+        <!-- Iron spiked pauldrons -->
+        <path d="M-18,-42 L-6,-48 L12,-38 L4,-26 L-18,-28 Z" fill="#4f5459" stroke="#181a1c" stroke-width="1.8"/>
+        <polygon points="-10,-46 -14,-56 -4,-44" fill="#9ea3a8" stroke="#1d1f21" stroke-width="1.2"/>
+        <polygon points="0,-43 -1,-54 7,-40" fill="#9ea3a8" stroke="#1d1f21" stroke-width="1.2"/>
+        <path d="M-18,42 L-6,48 L12,38 L4,26 L-18,28 Z" fill="#4f5459" stroke="#181a1c" stroke-width="1.8"/>
+        <polygon points="-10,46 -14,56 -4,44" fill="#9ea3a8" stroke="#1d1f21" stroke-width="1.2"/>
+        <polygon points="0,43 -1,54 7,40" fill="#9ea3a8" stroke="#1d1f21" stroke-width="1.2"/>
+
+        <!-- Right cleaver arm -->
+        <g transform="translate(8, 28) rotate(-8)">
+          <path d="M-10,-6 Q14,-4 28,2 L25,13 Q10,8 -10,6 Z" fill="url(#bSkin)" stroke="#160f0d" stroke-width="2"/>
+          <!-- Spiked giant cleaver -->
+          <g transform="translate(22, 6)">
+            <rect x="-8" y="-3.5" width="22" height="7" rx="1.5" fill="#4c3123" stroke="#170e0a" stroke-width="1.4"/>
+            <path d="M12,-14 L46,-8 L42,16 L12,12 Z" fill="url(#bBlade)" stroke="#1b1d20" stroke-width="1.8"/>
+            <path d="M18,5 L42,13 L42,16 L12,12 Z" fill="#960f19" opacity="0.88"/>
+            <polygon points="24,-12 28,-20 32,-10" fill="#b7bcc2" stroke="#1b1d20" stroke-width="1"/>
+            <polygon points="34,-10 40,-18 41,-8" fill="#b7bcc2" stroke="#1b1d20" stroke-width="1"/>
+            <circle cx="38" cy="-2" r="3" fill="#212428"/>
+          </g>
+        </g>
+
+        <!-- Heavy slash arc on attack -->
+        
+
+        <!-- Iron-masked head -->
+        <circle cx="4" cy="0" r="17" fill="url(#bSkin)" stroke="#160f0d" stroke-width="2"/>
+        <path d="M-2,-15 C14,-15 21,-7 21,0 C21,7 14,15 -2,15 C4,6 4,-6 -2,-15 Z" fill="#52565c" stroke="#181a1c" stroke-width="1.8"/>
+        <rect x="11" y="-7.5" width="4.5" height="5" rx="1" fill="#ff2636"/>
+        <rect x="11" y="2.5" width="4.5" height="5" rx="1" fill="#ff2636"/>
+        <!-- Bolts -->
+        <circle cx="5" cy="-10" r="1.6" fill="#9fa4ab"/>
+        <circle cx="5" cy="10" r="1.6" fill="#9fa4ab"/>
+
+        
+      </g>
+</g>
+<g transform="translate(288,0)" clip-path="url(#f2)">
+
+      <g transform="translate(68,74) rotate(4)">
+        <ellipse cx="0" cy="4" rx="46" ry="52" fill="url(#bShad)"/>
+        <!-- Heavy boots -->
+        <ellipse cx="0" cy="-26" rx="13" ry="7.5" fill="#191615" stroke="#0b0908" stroke-width="1.5"/>
+        <ellipse cx="-16" cy="26" rx="13" ry="7.5" fill="#191615" stroke="#0b0908" stroke-width="1.5"/>
+
+        <!-- Left hooked arm -->
+        <path d="M0,-32 Q24,-34 38,-22 L33,-12 Q18,-22 -4,-20 Z" fill="url(#bSkin)" stroke="#160f0d" stroke-width="2"/>
+        <path d="M36,-21 C46,-21 49,-12 40,-10" fill="none" stroke="#c0c4c8" stroke-width="4" stroke-linecap="round"/>
+
+        <!-- Massive torso + leather apron -->
+        <path d="M-28,-38 C-4,-46 20,-38 26,-24 L26,24 C20,38 -4,46 -28,38 C-38,20 -38,-20 -28,-38 Z"
+              fill="url(#bApron)" stroke="#120c0a" stroke-width="2.6"/>
+        <!-- Blood splatter across apron -->
+        <path d="M-12,-28 L16,-14 L12,24 L-18,16 Z" fill="#5e0d14" opacity="0.58"/>
+        <circle cx="2" cy="10" r="9" fill="#7c0e17" opacity="0.62"/>
+        <circle cx="-12" cy="-12" r="6" fill="#720d15" opacity="0.52"/>
+        <!-- Iron spiked pauldrons -->
+        <path d="M-18,-42 L-6,-48 L12,-38 L4,-26 L-18,-28 Z" fill="#4f5459" stroke="#181a1c" stroke-width="1.8"/>
+        <polygon points="-10,-46 -14,-56 -4,-44" fill="#9ea3a8" stroke="#1d1f21" stroke-width="1.2"/>
+        <polygon points="0,-43 -1,-54 7,-40" fill="#9ea3a8" stroke="#1d1f21" stroke-width="1.2"/>
+        <path d="M-18,42 L-6,48 L12,38 L4,26 L-18,28 Z" fill="#4f5459" stroke="#181a1c" stroke-width="1.8"/>
+        <polygon points="-10,46 -14,56 -4,44" fill="#9ea3a8" stroke="#1d1f21" stroke-width="1.2"/>
+        <polygon points="0,43 -1,54 7,40" fill="#9ea3a8" stroke="#1d1f21" stroke-width="1.2"/>
+
+        <!-- Right cleaver arm -->
+        <g transform="translate(8, 28) rotate(8)">
+          <path d="M-10,-6 Q14,-4 28,2 L25,13 Q10,8 -10,6 Z" fill="url(#bSkin)" stroke="#160f0d" stroke-width="2"/>
+          <!-- Spiked giant cleaver -->
+          <g transform="translate(22, 6)">
+            <rect x="-8" y="-3.5" width="22" height="7" rx="1.5" fill="#4c3123" stroke="#170e0a" stroke-width="1.4"/>
+            <path d="M12,-14 L46,-8 L42,16 L12,12 Z" fill="url(#bBlade)" stroke="#1b1d20" stroke-width="1.8"/>
+            <path d="M18,5 L42,13 L42,16 L12,12 Z" fill="#960f19" opacity="0.88"/>
+            <polygon points="24,-12 28,-20 32,-10" fill="#b7bcc2" stroke="#1b1d20" stroke-width="1"/>
+            <polygon points="34,-10 40,-18 41,-8" fill="#b7bcc2" stroke="#1b1d20" stroke-width="1"/>
+            <circle cx="38" cy="-2" r="3" fill="#212428"/>
+          </g>
+        </g>
+
+        <!-- Heavy slash arc on attack -->
+        
+
+        <!-- Iron-masked head -->
+        <circle cx="4" cy="0" r="17" fill="url(#bSkin)" stroke="#160f0d" stroke-width="2"/>
+        <path d="M-2,-15 C14,-15 21,-7 21,0 C21,7 14,15 -2,15 C4,6 4,-6 -2,-15 Z" fill="#52565c" stroke="#181a1c" stroke-width="1.8"/>
+        <rect x="11" y="-7.5" width="4.5" height="5" rx="1" fill="#ff2636"/>
+        <rect x="11" y="2.5" width="4.5" height="5" rx="1" fill="#ff2636"/>
+        <!-- Bolts -->
+        <circle cx="5" cy="-10" r="1.6" fill="#9fa4ab"/>
+        <circle cx="5" cy="10" r="1.6" fill="#9fa4ab"/>
+
+        
+      </g>
+</g>
+<g transform="translate(432,0)" clip-path="url(#f3)">
+
+      <g transform="translate(76,72) rotate(0)">
+        <ellipse cx="0" cy="4" rx="46" ry="52" fill="url(#bShad)"/>
+        <!-- Heavy boots -->
+        <ellipse cx="-8" cy="-26" rx="13" ry="7.5" fill="#191615" stroke="#0b0908" stroke-width="1.5"/>
+        <ellipse cx="-8" cy="26" rx="13" ry="7.5" fill="#191615" stroke="#0b0908" stroke-width="1.5"/>
+
+        <!-- Left hooked arm -->
+        <path d="M0,-32 Q24,-34 38,-22 L33,-12 Q18,-22 -4,-20 Z" fill="url(#bSkin)" stroke="#160f0d" stroke-width="2"/>
+        <path d="M36,-21 C46,-21 49,-12 40,-10" fill="none" stroke="#c0c4c8" stroke-width="4" stroke-linecap="round"/>
+
+        <!-- Massive torso + leather apron -->
+        <path d="M-28,-38 C-4,-46 20,-38 26,-24 L26,24 C20,38 -4,46 -28,38 C-38,20 -38,-20 -28,-38 Z"
+              fill="url(#bApron)" stroke="#120c0a" stroke-width="2.6"/>
+        <!-- Blood splatter across apron -->
+        <path d="M-12,-28 L16,-14 L12,24 L-18,16 Z" fill="#5e0d14" opacity="0.58"/>
+        <circle cx="2" cy="10" r="9" fill="#7c0e17" opacity="0.62"/>
+        <circle cx="-12" cy="-12" r="6" fill="#720d15" opacity="0.52"/>
+        <!-- Iron spiked pauldrons -->
+        <path d="M-18,-42 L-6,-48 L12,-38 L4,-26 L-18,-28 Z" fill="#4f5459" stroke="#181a1c" stroke-width="1.8"/>
+        <polygon points="-10,-46 -14,-56 -4,-44" fill="#9ea3a8" stroke="#1d1f21" stroke-width="1.2"/>
+        <polygon points="0,-43 -1,-54 7,-40" fill="#9ea3a8" stroke="#1d1f21" stroke-width="1.2"/>
+        <path d="M-18,42 L-6,48 L12,38 L4,26 L-18,28 Z" fill="#4f5459" stroke="#181a1c" stroke-width="1.8"/>
+        <polygon points="-10,46 -14,56 -4,44" fill="#9ea3a8" stroke="#1d1f21" stroke-width="1.2"/>
+        <polygon points="0,43 -1,54 7,40" fill="#9ea3a8" stroke="#1d1f21" stroke-width="1.2"/>
+
+        <!-- Right cleaver arm -->
+        <g transform="translate(8, 28) rotate(-38)">
+          <path d="M-10,-6 Q14,-4 28,2 L25,13 Q10,8 -10,6 Z" fill="url(#bSkin)" stroke="#160f0d" stroke-width="2"/>
+          <!-- Spiked giant cleaver -->
+          <g transform="translate(22, 6)">
+            <rect x="-8" y="-3.5" width="22" height="7" rx="1.5" fill="#4c3123" stroke="#170e0a" stroke-width="1.4"/>
+            <path d="M12,-14 L46,-8 L42,16 L12,12 Z" fill="url(#bBlade)" stroke="#1b1d20" stroke-width="1.8"/>
+            <path d="M18,5 L42,13 L42,16 L12,12 Z" fill="#960f19" opacity="0.88"/>
+            <polygon points="24,-12 28,-20 32,-10" fill="#b7bcc2" stroke="#1b1d20" stroke-width="1"/>
+            <polygon points="34,-10 40,-18 41,-8" fill="#b7bcc2" stroke="#1b1d20" stroke-width="1"/>
+            <circle cx="38" cy="-2" r="3" fill="#212428"/>
+          </g>
+        </g>
+
+        <!-- Heavy slash arc on attack -->
+        <path d="M40,-42 A56,56 0 0,1 58,36" fill="none" stroke="#ff3040" stroke-width="6" stroke-linecap="round" opacity="0.68"/>
+                       <path d="M46,-36 A50,50 0 0,1 60,28" fill="none" stroke="#ffd2d2" stroke-width="2.2" stroke-linecap="round" opacity="0.85"/>
+
+        <!-- Iron-masked head -->
+        <circle cx="4" cy="0" r="17" fill="url(#bSkin)" stroke="#160f0d" stroke-width="2"/>
+        <path d="M-2,-15 C14,-15 21,-7 21,0 C21,7 14,15 -2,15 C4,6 4,-6 -2,-15 Z" fill="#52565c" stroke="#181a1c" stroke-width="1.8"/>
+        <rect x="11" y="-7.5" width="4.5" height="5" rx="1" fill="#ff2636"/>
+        <rect x="11" y="2.5" width="4.5" height="5" rx="1" fill="#ff2636"/>
+        <!-- Bolts -->
+        <circle cx="5" cy="-10" r="1.6" fill="#9fa4ab"/>
+        <circle cx="5" cy="10" r="1.6" fill="#9fa4ab"/>
+
+        
+      </g>
+</g>
+<g transform="translate(576,0)" clip-path="url(#f4)">
+
+      <g transform="translate(62,72) rotate(-8)">
+        <ellipse cx="0" cy="4" rx="46" ry="52" fill="url(#bShad)"/>
+        <!-- Heavy boots -->
+        <ellipse cx="-8" cy="-26" rx="13" ry="7.5" fill="#191615" stroke="#0b0908" stroke-width="1.5"/>
+        <ellipse cx="-8" cy="26" rx="13" ry="7.5" fill="#191615" stroke="#0b0908" stroke-width="1.5"/>
+
+        <!-- Left hooked arm -->
+        <path d="M0,-32 Q24,-34 38,-22 L33,-12 Q18,-22 -4,-20 Z" fill="url(#bSkin)" stroke="#160f0d" stroke-width="2"/>
+        <path d="M36,-21 C46,-21 49,-12 40,-10" fill="none" stroke="#c0c4c8" stroke-width="4" stroke-linecap="round"/>
+
+        <!-- Massive torso + leather apron -->
+        <path d="M-28,-38 C-4,-46 20,-38 26,-24 L26,24 C20,38 -4,46 -28,38 C-38,20 -38,-20 -28,-38 Z"
+              fill="url(#bApron)" stroke="#120c0a" stroke-width="2.6"/>
+        <!-- Blood splatter across apron -->
+        <path d="M-12,-28 L16,-14 L12,24 L-18,16 Z" fill="#5e0d14" opacity="0.58"/>
+        <circle cx="2" cy="10" r="9" fill="#7c0e17" opacity="0.62"/>
+        <circle cx="-12" cy="-12" r="6" fill="#720d15" opacity="0.52"/>
+        <!-- Iron spiked pauldrons -->
+        <path d="M-18,-42 L-6,-48 L12,-38 L4,-26 L-18,-28 Z" fill="#4f5459" stroke="#181a1c" stroke-width="1.8"/>
+        <polygon points="-10,-46 -14,-56 -4,-44" fill="#9ea3a8" stroke="#1d1f21" stroke-width="1.2"/>
+        <polygon points="0,-43 -1,-54 7,-40" fill="#9ea3a8" stroke="#1d1f21" stroke-width="1.2"/>
+        <path d="M-18,42 L-6,48 L12,38 L4,26 L-18,28 Z" fill="#4f5459" stroke="#181a1c" stroke-width="1.8"/>
+        <polygon points="-10,46 -14,56 -4,44" fill="#9ea3a8" stroke="#1d1f21" stroke-width="1.2"/>
+        <polygon points="0,43 -1,54 7,40" fill="#9ea3a8" stroke="#1d1f21" stroke-width="1.2"/>
+
+        <!-- Right cleaver arm -->
+        <g transform="translate(8, 28) rotate(0)">
+          <path d="M-10,-6 Q14,-4 28,2 L25,13 Q10,8 -10,6 Z" fill="url(#bSkin)" stroke="#160f0d" stroke-width="2"/>
+          <!-- Spiked giant cleaver -->
+          <g transform="translate(22, 6)">
+            <rect x="-8" y="-3.5" width="22" height="7" rx="1.5" fill="#4c3123" stroke="#170e0a" stroke-width="1.4"/>
+            <path d="M12,-14 L46,-8 L42,16 L12,12 Z" fill="url(#bBlade)" stroke="#1b1d20" stroke-width="1.8"/>
+            <path d="M18,5 L42,13 L42,16 L12,12 Z" fill="#960f19" opacity="0.88"/>
+            <polygon points="24,-12 28,-20 32,-10" fill="#b7bcc2" stroke="#1b1d20" stroke-width="1"/>
+            <polygon points="34,-10 40,-18 41,-8" fill="#b7bcc2" stroke="#1b1d20" stroke-width="1"/>
+            <circle cx="38" cy="-2" r="3" fill="#212428"/>
+          </g>
+        </g>
+
+        <!-- Heavy slash arc on attack -->
+        
+
+        <!-- Iron-masked head -->
+        <circle cx="4" cy="0" r="17" fill="url(#bSkin)" stroke="#160f0d" stroke-width="2"/>
+        <path d="M-2,-15 C14,-15 21,-7 21,0 C21,7 14,15 -2,15 C4,6 4,-6 -2,-15 Z" fill="#52565c" stroke="#181a1c" stroke-width="1.8"/>
+        <rect x="11" y="-7.5" width="4.5" height="5" rx="1" fill="#ff2636"/>
+        <rect x="11" y="2.5" width="4.5" height="5" rx="1" fill="#ff2636"/>
+        <!-- Bolts -->
+        <circle cx="5" cy="-10" r="1.6" fill="#9fa4ab"/>
+        <circle cx="5" cy="10" r="1.6" fill="#9fa4ab"/>
+
+        <circle cx="0" cy="0" r="46" fill="url(#bHurt)"/>
+      </g>
+</g>
+<g transform="translate(720,0)" clip-path="url(#f5)">
+
+        <ellipse cx="70" cy="74" rx="56" ry="42" fill="#46060b" opacity="0.9"/>
+        <ellipse cx="64" cy="70" rx="38" ry="26" fill="#7c0c15" opacity="0.72"/>
+        <g transform="translate(88,100) rotate(24)">
+          <rect x="-12" y="-5" width="44" height="10" rx="2" fill="#4f3528" stroke="#18100c" stroke-width="1.5"/>
+          <path d="M22,-18 L52,-12 L48,14 L22,12 Z" fill="url(#bBlade)" stroke="#1b1d1f" stroke-width="1.6"/>
+          <path d="M26,4 L48,12 L48,14 L22,12 Z" fill="#8e0e18" opacity="0.88"/>
+        </g>
+        <g transform="translate(68,68) rotate(-18) scale(0.9)">
+          <ellipse cx="-4" cy="0" rx="32" ry="38" fill="url(#bApron)" stroke="#120b09" stroke-width="2.4"/>
+          <path d="M-20,-34 L-12,-46 L0,-34" fill="#686d73" stroke="#18191b" stroke-width="1.4"/>
+          <circle cx="8" cy="0" r="16" fill="#3a3d40" stroke="#121416" stroke-width="2"/>
+          <rect x="14" y="-8" width="6" height="16" rx="1" fill="#180b0d"/>
+        </g>
+</g>
+</svg>

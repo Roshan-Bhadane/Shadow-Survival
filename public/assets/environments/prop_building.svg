@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="180" height="140" viewBox="0 0 180 140">
+
+
+    <rect x="8" y="10" width="166" height="124" rx="4" fill="#000" opacity="0.52"/>
+    <rect x="4" y="4" width="168" height="124" rx="3" fill="#2c2f30" stroke="#141617" stroke-width="3"/>
+    <rect x="14" y="14" width="148" height="104" fill="#212426" stroke="#3c4042" stroke-width="2"/>
+    <!-- Roof tar strips -->
+    <line x1="14" y1="48" x2="162" y2="48" stroke="#17191a" stroke-width="2"/>
+    <line x1="14" y1="84" x2="162" y2="84" stroke="#17191a" stroke-width="2"/>
+    <!-- AC unit / skylight vent -->
+    <rect x="28" y="24" width="38" height="28" rx="2" fill="#3a3f42" stroke="#181b1c" stroke-width="1.8"/>
+    <circle cx="47" cy="38" r="9" fill="#1e2123" stroke="#52585c" stroke-width="1.2"/>
+    <line x1="40" y1="38" x2="54" y2="38" stroke="#454a4d" stroke-width="2"/>
+    <line x1="47" y1="31" x2="47" y2="45" stroke="#454a4d" stroke-width="2"/>
+    <!-- Ruined corner rubble -->
+    <polygon points="118,86 162,74 162,118 106,118" fill="#16181a"/>
+    <rect x="122" y="92" width="14" height="10" transform="rotate(14 129 97)" fill="#454745"/>
+    <rect x="138" y="88" width="12" height="12" transform="rotate(-18 144 94)" fill="#3b3d3b"/>
+    <circle cx="116" cy="108" r="6" fill="#383a38"/>
+    <!-- Top rim highlight -->
+    <line x1="5" y1="5" x2="171" y2="5" stroke="#5c6266" stroke-width="1.5" opacity="0.5"/>
+</svg>

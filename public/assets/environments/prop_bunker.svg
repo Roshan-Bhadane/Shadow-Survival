@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="190" height="120" viewBox="0 0 190 120">
+
+
+    <polygon points="10,16 184,16 186,112 10,112" fill="#000" opacity="0.54"/>
+    <polygon points="12,10 174,10 184,22 184,96 174,108 12,108 4,96 4,22" fill="#3a3f42" stroke="#15181a" stroke-width="2.8"/>
+    <rect x="18" y="22" width="152" height="72" rx="4" fill="#2b2f32" stroke="#4f5659" stroke-width="2"/>
+    <!-- Firing slit dark recesses -->
+    <rect x="34" y="96" width="44" height="7" rx="1" fill="#0d0f11"/>
+    <rect x="112" y="96" width="44" height="7" rx="1" fill="#0d0f11"/>
+    <!-- Hatch & stencil -->
+    <circle cx="94" cy="58" r="20" fill="#202426" stroke="#535a5e" stroke-width="2.5"/>
+    <circle cx="94" cy="58" r="14" fill="#2d3235" stroke="#141718" stroke-width="1.5"/>
+    <line x1="84" y1="58" x2="104" y2="58" stroke="#6c7478" stroke-width="2.4"/>
+    <line x1="94" y1="48" x2="94" y2="68" stroke="#6c7478" stroke-width="2.4"/>
+    <rect x="28" y="30" width="24" height="6" fill="#a87c1e" opacity="0.55"/>
+    <rect x="136" y="30" width="24" height="6" fill="#a87c1e" opacity="0.55"/>
+</svg>
