@@ -5,6 +5,11 @@ export const DEFAULT_STICK_CONFIG = {
   leftMaxRadius: 48,
   rightMaxRadius: 54,
   deadZone: 0.14,
+  leftDeadZone: 0.14,
+  rightDeadZone: 0.14,
+  leftSensitivity: 1.0,
+  rightSensitivity: 1.0,
+  maxResponse: 1.0,
   fireThreshold: 0.62
 };
 
@@ -38,7 +43,14 @@ function createIdleRightState() {
 /**
  * Computes normalized movement stick vector with dead zone and smooth progressive rescaling.
  */
-export function computeStickVector(dx, dy, maxRadius, deadZone = DEFAULT_STICK_CONFIG.deadZone) {
+export function computeStickVector(
+  dx,
+  dy,
+  maxRadius,
+  deadZone = DEFAULT_STICK_CONFIG.deadZone,
+  sensitivity = 1.0,
+  maxResponse = 1.0
+) {
   if (!Number.isFinite(maxRadius) || maxRadius <= 0) {
     return createIdleLeftState();
   }
@@ -46,6 +58,8 @@ export function computeStickVector(dx, dy, maxRadius, deadZone = DEFAULT_STICK_C
   const safeDx = Number.isFinite(dx) ? dx : 0;
   const safeDy = Number.isFinite(dy) ? dy : 0;
   const dz = clamp(Number.isFinite(deadZone) ? deadZone : DEFAULT_STICK_CONFIG.deadZone, 0, 0.99);
+  const sens = clamp(Number.isFinite(sensitivity) ? sensitivity : 1.0, 0.4, 2.0);
+  const peak = clamp(Number.isFinite(maxResponse) ? maxResponse : 1.0, 0.5, 1.0);
 
   const dist = Math.hypot(safeDx, safeDy);
   const angle = dist > 0 ? Math.atan2(safeDy, safeDx) : 0;
@@ -66,7 +80,7 @@ export function computeStickVector(dx, dy, maxRadius, deadZone = DEFAULT_STICK_C
     };
   }
 
-  const scaledMag = clamp((rawMag - dz) / (1 - dz), 0, 1);
+  const scaledMag = clamp(((rawMag - dz) / (1 - dz)) * sens, 0, peak);
   return {
     x: Math.cos(angle) * scaledMag,
     y: Math.sin(angle) * scaledMag,
@@ -89,7 +103,8 @@ export function computeAimStickState(
   dy,
   maxRadius,
   deadZone = DEFAULT_STICK_CONFIG.deadZone,
-  fireThreshold = DEFAULT_STICK_CONFIG.fireThreshold
+  fireThreshold = DEFAULT_STICK_CONFIG.fireThreshold,
+  sensitivity = 1.0
 ) {
   if (!Number.isFinite(maxRadius) || maxRadius <= 0) {
     return createIdleRightState();
@@ -103,19 +118,20 @@ export function computeAimStickState(
     dz + 0.01,
     1
   );
+  const sens = clamp(Number.isFinite(sensitivity) ? sensitivity : 1.0, 0.4, 2.0);
 
   const dist = Math.hypot(safeDx, safeDy);
   const angle = dist > 0 ? Math.atan2(safeDy, safeDx) : 0;
   const clampedDist = Math.min(dist, maxRadius);
   const thumbX = dist > 0 ? Math.cos(angle) * clampedDist : 0;
   const thumbY = dist > 0 ? Math.sin(angle) * clampedDist : 0;
-  const magnitude = clamp(dist / maxRadius, 0, 1);
+  const rawMagnitude = clamp(dist / maxRadius, 0, 1);
 
-  if (magnitude <= dz) {
+  if (rawMagnitude <= dz) {
     return {
       x: 0,
       y: 0,
-      magnitude,
+      magnitude: rawMagnitude,
       active: false,
       hasAim: false,
       angle: 0,
@@ -126,6 +142,7 @@ export function computeAimStickState(
     };
   }
 
+  const magnitude = clamp(rawMagnitude * sens, 0, 1);
   const firing = magnitude >= ft;
   return {
     x: Math.cos(angle) * magnitude,
@@ -149,6 +166,11 @@ export class TwinStickController {
     this.leftMaxRadius = config.leftMaxRadius ?? DEFAULT_STICK_CONFIG.leftMaxRadius;
     this.rightMaxRadius = config.rightMaxRadius ?? DEFAULT_STICK_CONFIG.rightMaxRadius;
     this.deadZone = config.deadZone ?? DEFAULT_STICK_CONFIG.deadZone;
+    this.leftDeadZone = config.leftDeadZone ?? this.deadZone;
+    this.rightDeadZone = config.rightDeadZone ?? this.deadZone;
+    this.leftSensitivity = config.leftSensitivity ?? DEFAULT_STICK_CONFIG.leftSensitivity;
+    this.rightSensitivity = config.rightSensitivity ?? DEFAULT_STICK_CONFIG.rightSensitivity;
+    this.maxResponse = config.maxResponse ?? DEFAULT_STICK_CONFIG.maxResponse;
     this.fireThreshold = config.fireThreshold ?? DEFAULT_STICK_CONFIG.fireThreshold;
 
     this.width = config.width ?? 1280;
@@ -189,6 +211,23 @@ export class TwinStickController {
     }
     if (typeof layout.deadZone === 'number' && Number.isFinite(layout.deadZone)) {
       this.deadZone = layout.deadZone;
+      if (typeof layout.leftDeadZone !== 'number') this.leftDeadZone = layout.deadZone;
+      if (typeof layout.rightDeadZone !== 'number') this.rightDeadZone = layout.deadZone;
+    }
+    if (typeof layout.leftDeadZone === 'number' && Number.isFinite(layout.leftDeadZone)) {
+      this.leftDeadZone = layout.leftDeadZone;
+    }
+    if (typeof layout.rightDeadZone === 'number' && Number.isFinite(layout.rightDeadZone)) {
+      this.rightDeadZone = layout.rightDeadZone;
+    }
+    if (typeof layout.leftSensitivity === 'number' && Number.isFinite(layout.leftSensitivity)) {
+      this.leftSensitivity = layout.leftSensitivity;
+    }
+    if (typeof layout.rightSensitivity === 'number' && Number.isFinite(layout.rightSensitivity)) {
+      this.rightSensitivity = layout.rightSensitivity;
+    }
+    if (typeof layout.maxResponse === 'number' && Number.isFinite(layout.maxResponse)) {
+      this.maxResponse = layout.maxResponse;
     }
     if (typeof layout.fireThreshold === 'number' && Number.isFinite(layout.fireThreshold)) {
       this.fireThreshold = layout.fireThreshold;
@@ -246,7 +285,9 @@ export class TwinStickController {
       x - this.leftOrigin.x,
       y - this.leftOrigin.y,
       this.leftMaxRadius,
-      this.deadZone
+      this.leftDeadZone,
+      this.leftSensitivity,
+      this.maxResponse
     );
     return 'left';
   }
@@ -257,8 +298,9 @@ export class TwinStickController {
       x - this.rightOrigin.x,
       y - this.rightOrigin.y,
       this.rightMaxRadius,
-      this.deadZone,
-      this.fireThreshold
+      this.rightDeadZone,
+      this.fireThreshold,
+      this.rightSensitivity
     );
     if (this.rightState.hasAim) {
       this.lastAimAngle = this.rightState.angle;
@@ -275,7 +317,9 @@ export class TwinStickController {
         x - this.leftOrigin.x,
         y - this.leftOrigin.y,
         this.leftMaxRadius,
-        this.deadZone
+        this.leftDeadZone,
+        this.leftSensitivity,
+        this.maxResponse
       );
       return 'left';
     }
@@ -285,8 +329,9 @@ export class TwinStickController {
         x - this.rightOrigin.x,
         y - this.rightOrigin.y,
         this.rightMaxRadius,
-        this.deadZone,
-        this.fireThreshold
+        this.rightDeadZone,
+        this.fireThreshold,
+        this.rightSensitivity
       );
       if (this.rightState.hasAim) {
         this.lastAimAngle = this.rightState.angle;

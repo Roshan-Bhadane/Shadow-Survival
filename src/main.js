@@ -11,6 +11,9 @@ import { CampaignScene } from './scenes/CampaignScene.js';
 import { ShopScene } from './scenes/ShopScene.js';
 import { SettingsScene } from './scenes/SettingsScene.js';
 import { AchievementsScene } from './scenes/AchievementsScene.js';
+import { ControlCustomizerScene } from './scenes/ControlCustomizerScene.js';
+import { installOrientationGuard } from './utils/mobileViewport.js';
+import { registerServiceWorker } from './utils/pwa.js';
 
 const config = {
   type: Phaser.AUTO,
@@ -40,8 +43,43 @@ const config = {
     CampaignScene,
     ShopScene,
     SettingsScene,
-    AchievementsScene
+    AchievementsScene,
+    ControlCustomizerScene
   ]
 };
 
-new Phaser.Game(config);
+const game = new Phaser.Game(config);
+
+let pausedByOrientation = false;
+installOrientationGuard({
+  game,
+  onBlockedChange(blocked) {
+    try {
+      const gs = game.scene?.keys?.GameScene;
+      if (blocked) {
+        if (gs) {
+          gs.mouseDown = false;
+          if (gs.joystick && typeof gs.joystick.resetAll === 'function') {
+            gs.joystick.resetAll();
+          }
+          if (gs.sys?.isActive?.() && !game.scene.isPaused('GameScene')) {
+            game.scene.pause('GameScene');
+            pausedByOrientation = true;
+          }
+        }
+      } else {
+        if (pausedByOrientation && gs && game.scene.isPaused('GameScene')) {
+          game.scene.resume('GameScene');
+        }
+        pausedByOrientation = false;
+        if (game.scale && typeof game.scale.refresh === 'function') {
+          game.scale.refresh();
+        }
+      }
+    } catch {
+      // Safe guard during initial boot transitions
+    }
+  }
+});
+
+registerServiceWorker();

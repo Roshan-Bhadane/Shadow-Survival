@@ -166,7 +166,25 @@ export class GameScene extends Phaser.Scene {
     const s = this.saveManager.getSettings();
     this.reducedEffects = Boolean(s.reducedEffects);
     this.joystick.setFireButtonMode(s.shootingMode === 'auto');
+    this.joystick.applyControlsConfig();
     this.mouseDown = false;
+  }
+
+  applySettings(s = {}) {
+    if (typeof s.reducedEffects === 'boolean') {
+      this.reducedEffects = s.reducedEffects;
+    }
+    if (typeof s.shootingMode === 'string') {
+      this.joystick.setFireButtonMode(s.shootingMode === 'auto');
+    }
+    this.mouseDown = false;
+  }
+
+  applyMobileControlsConfig(cfg = null) {
+    if (this.joystick && typeof this.joystick.applyControlsConfig === 'function') {
+      this.joystick.applyControlsConfig(cfg);
+      this.joystick.resetAll();
+    }
   }
 
   _bindInputs() {

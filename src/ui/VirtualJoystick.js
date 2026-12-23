@@ -1,8 +1,12 @@
 import { COLORS, FONTS } from '../config.js';
 import { DEFAULT_STICK_CONFIG, TwinStickController } from '../systems/TwinStickInput.js';
 import {
+  loadMobileControls,
+  resolveControlLayout,
+  sanitizeMobileControls
+} from '../systems/MobileControlsConfig.js';
+import {
   BUTTON_HIT_SLOP,
-  computeTwinStickLayout,
   readSafeAreaInsets
 } from '../utils/mobileLayout.js';
 import { hasTexture, isCompactViewport, isTouchDevice } from './MenuUI.js';
@@ -31,6 +35,9 @@ export class VirtualJoystick {
     this.forceShow = Boolean(opts.forceShow);
     this.isBlockedPoint = typeof opts.isBlockedPoint === 'function' ? opts.isBlockedPoint : () => false;
     this.safeAreaOverride = opts.safeArea || null;
+    this.controlsConfig = opts.controlsConfig
+      ? sanitizeMobileControls(opts.controlsConfig)
+      : loadMobileControls();
     this.enabled = true;
     this.visible = false;
     this.isAutoMode = false;
@@ -49,13 +56,24 @@ export class VirtualJoystick {
     this.leftBaseRadius = this.leftMaxRadius + 12;
     this.rightBaseRadius = this.rightMaxRadius + 12;
     this.thumbRadius = 21;
+    this.aimThumbRadius = 21;
     this.deadZone = opts.deadZone ?? DEFAULT_STICK_CONFIG.deadZone;
+    this.leftDeadZone = this.deadZone;
+    this.rightDeadZone = this.deadZone;
+    this.leftSensitivity = DEFAULT_STICK_CONFIG.leftSensitivity;
+    this.rightSensitivity = DEFAULT_STICK_CONFIG.rightSensitivity;
+    this.maxResponse = DEFAULT_STICK_CONFIG.maxResponse;
     this.fireThreshold = opts.fireThreshold ?? DEFAULT_STICK_CONFIG.fireThreshold;
 
     this.controller = new TwinStickController({
       leftMaxRadius: this.leftMaxRadius,
       rightMaxRadius: this.rightMaxRadius,
       deadZone: this.deadZone,
+      leftDeadZone: this.leftDeadZone,
+      rightDeadZone: this.rightDeadZone,
+      leftSensitivity: this.leftSensitivity,
+      rightSensitivity: this.rightSensitivity,
+      maxResponse: this.maxResponse,
       fireThreshold: this.fireThreshold,
       width: this.vpWidth,
       height: this.vpHeight,
@@ -87,6 +105,14 @@ export class VirtualJoystick {
     this.rightContainer = scene.add.container(0, 0);
     this.rightBaseGfx = scene.add.graphics();
     this.rightThumbGfx = scene.add.graphics();
+    this.rightContainer.add([
+      this.rightBaseGfx,
+      this.rightThumbGfx
+    ]);
+    this.root.add(this.rightContainer);
+
+    // Independent Fire Threshold / Status Indicator badge (customizable pos/size/opacity)
+    this.badgeContainer = scene.add.container(0, 0);
     this.rightBadgeBg = scene.add.graphics();
     this.rightBadgeTxt = scene.add.text(0, 0, 'AIM / FIRE', {
       fontFamily: FONTS.display,
@@ -95,13 +121,8 @@ export class VirtualJoystick {
       color: '#9aa0a6',
       letterSpacing: 1.2
     }).setOrigin(0.5);
-    this.rightContainer.add([
-      this.rightBaseGfx,
-      this.rightThumbGfx,
-      this.rightBadgeBg,
-      this.rightBadgeTxt
-    ]);
-    this.root.add(this.rightContainer);
+    this.badgeContainer.add([this.rightBadgeBg, this.rightBadgeTxt]);
+    this.root.add(this.badgeContainer);
 
     // Action buttons (RLD & SWAP)
     this.reloadBtn = this._makeActionButton('RLD', 'icon_reload', 28, 0x1b2029, COLORS.amber);
@@ -166,12 +187,12 @@ export class VirtualJoystick {
     const left = this.controller.getLeftState();
     const tx = roundHalf(left.thumbX);
     const ty = roundHalf(left.thumbY);
-    const key = `${tx}|${ty}|${left.active ? 1 : 0}|${this.leftBaseRadius}`;
+    const key = `${tx}|${ty}|${left.active ? 1 : 0}|${this.leftBaseRadius}|${this.leftDeadZone}|${this.thumbRadius}`;
     if (!force && key === this._leftRenderKey) return;
     this._leftRenderKey = key;
 
     const baseR = this.leftBaseRadius;
-    const dzR = this.leftMaxRadius * this.deadZone;
+    const dzR = this.leftMaxRadius * this.leftDeadZone;
     const thumbR = this.thumbRadius;
     const active = left.active;
 
@@ -233,14 +254,14 @@ export class VirtualJoystick {
     const tx = roundHalf(aim.thumbX);
     const ty = roundHalf(aim.thumbY);
     const angleKey = aim.hasAim ? Math.round(aim.angle * 30) : 0;
-    const key = `${tx}|${ty}|${aim.active ? 1 : 0}|${aim.hasAim ? 1 : 0}|${aim.zone}|${angleKey}|${this.rightBaseRadius}`;
+    const key = `${tx}|${ty}|${aim.active ? 1 : 0}|${aim.hasAim ? 1 : 0}|${aim.zone}|${angleKey}|${this.rightBaseRadius}|${this.rightDeadZone}|${this.fireThreshold}|${this.aimThumbRadius}`;
     if (!force && key === this._rightRenderKey) return;
     this._rightRenderKey = key;
 
     const baseR = this.rightBaseRadius;
-    const dzR = this.rightMaxRadius * this.deadZone;
+    const dzR = this.rightMaxRadius * this.rightDeadZone;
     const fireR = this.rightMaxRadius * this.fireThreshold;
-    const thumbR = this.thumbRadius;
+    const thumbR = this.aimThumbRadius || this.thumbRadius;
     const isAim = aim.zone === 'aim';
     const isFire = aim.zone === 'fire';
     const active = aim.active;
@@ -329,8 +350,7 @@ export class VirtualJoystick {
     tg.fillStyle(0xffffff, isFire ? 0.28 : active ? 0.2 : 0.1);
     tg.fillCircle(tx - thumbR * 0.22, ty - thumbR * 0.22, thumbR * 0.32);
 
-    // Compact status badge above right stick (reflects twin-stick state only, never desktop AUTO mode)
-    const badgeY = -(baseR + 16);
+    // Compact status badge positioned via independent badgeContainer (reflects twin-stick state only)
     const label = isFire ? 'FIRE' : isAim ? 'AIM' : 'AIM / FIRE';
     const textColor = isFire ? '#ffe3e3' : isAim ? COLORS.amberHex : '#9aa0a6';
     const pillBorder = isFire ? 0xff4d4d : isAim ? COLORS.amber : COLORS.steel;
@@ -340,15 +360,15 @@ export class VirtualJoystick {
 
     this.rightBadgeTxt.setText(label);
     this.rightBadgeTxt.setColor(textColor);
-    this.rightBadgeTxt.setPosition(0, badgeY);
-    this.rightBadgeTxt.setAlpha(isFire || isAim ? 1 : 0.72);
+    this.rightBadgeTxt.setPosition(0, 0);
+    this.rightBadgeTxt.setAlpha(isFire || isAim ? 1 : 0.85);
 
     const bb = this.rightBadgeBg;
     bb.clear();
-    bb.fillStyle(pillFill, isFire || isAim ? 0.92 : 0.62);
-    bb.fillRoundedRect(-pillW / 2, badgeY - pillH / 2, pillW, pillH, 9);
-    bb.lineStyle(isFire ? 1.6 : 1, pillBorder, isFire || isAim ? 0.92 : 0.42);
-    bb.strokeRoundedRect(-pillW / 2, badgeY - pillH / 2, pillW, pillH, 9);
+    bb.fillStyle(pillFill, isFire || isAim ? 0.94 : 0.72);
+    bb.fillRoundedRect(-pillW / 2, -pillH / 2, pillW, pillH, 9);
+    bb.lineStyle(isFire ? 1.6 : 1, pillBorder, isFire || isAim ? 0.94 : 0.56);
+    bb.strokeRoundedRect(-pillW / 2, -pillH / 2, pillW, pillH, 9);
   }
 
   _flashActionButton(key, btn) {
@@ -508,6 +528,11 @@ export class VirtualJoystick {
     }
   }
 
+  applyControlsConfig(cfg = null) {
+    this.controlsConfig = cfg ? sanitizeMobileControls(cfg) : loadMobileControls();
+    this.resize(this.vpWidth, this.vpHeight);
+  }
+
   resize(layoutOrWidth, maybeHeight) {
     let width = this.scene.scale?.width ?? this.vpWidth;
     let height = this.scene.scale?.height ?? this.vpHeight;
@@ -528,7 +553,8 @@ export class VirtualJoystick {
     this.vpHeight = height;
 
     const insets = safeArea || getSafeAreaInsets();
-    const layout = computeTwinStickLayout(width, height, insets);
+    const layout = resolveControlLayout(width, height, insets, this.controlsConfig);
+    const { controls, moveParams, aimParams } = layout;
 
     // Show on touch devices, forced mode, or genuine phone-sized viewports.
     // Keep completely hidden on desktop mouse viewports (including narrow desktop windows).
@@ -540,6 +566,13 @@ export class VirtualJoystick {
     this.leftBaseRadius = layout.leftBaseRadius;
     this.rightBaseRadius = layout.rightBaseRadius;
     this.thumbRadius = layout.thumbRadius;
+    this.aimThumbRadius = layout.aimThumbRadius || layout.thumbRadius;
+    this.leftDeadZone = moveParams.deadZone;
+    this.rightDeadZone = aimParams.deadZone;
+    this.leftSensitivity = moveParams.sensitivity;
+    this.rightSensitivity = aimParams.sensitivity;
+    this.maxResponse = moveParams.maxResponse;
+    this.fireThreshold = aimParams.fireThreshold;
 
     this.controller.setLayout({
       width,
@@ -548,22 +581,36 @@ export class VirtualJoystick {
       rightOrigin: layout.rightOrigin,
       leftMaxRadius: this.leftMaxRadius,
       rightMaxRadius: this.rightMaxRadius,
-      deadZone: this.deadZone,
+      deadZone: this.leftDeadZone,
+      leftDeadZone: this.leftDeadZone,
+      rightDeadZone: this.rightDeadZone,
+      leftSensitivity: this.leftSensitivity,
+      rightSensitivity: this.rightSensitivity,
+      maxResponse: this.maxResponse,
       fireThreshold: this.fireThreshold
     });
 
-    this.leftContainer.setPosition(layout.leftOrigin.x, layout.leftOrigin.y);
-    this.rightContainer.setPosition(layout.rightOrigin.x, layout.rightOrigin.y);
+    this.leftContainer.setPosition(controls.moveStick.x, controls.moveStick.y);
+    this.leftContainer.setAlpha(controls.moveStick.opacity);
 
-    // Shared non-overlapping RLD & SWAP geometry (matches HUD weapon card placement)
-    this._updateButtonVisual(this.reloadBtn, layout.btnRadius);
-    this._updateButtonVisual(this.swapBtn, layout.btnRadius);
+    this.rightContainer.setPosition(controls.aimStick.x, controls.aimStick.y);
+    this.rightContainer.setAlpha(controls.aimStick.opacity);
 
-    this.reloadBtn.pos = { x: layout.reloadBtn.x, y: layout.reloadBtn.y };
-    this.reloadBtn.container.setPosition(layout.reloadBtn.x, layout.reloadBtn.y);
+    this.badgeContainer.setPosition(controls.fireIndicator.x, controls.fireIndicator.y);
+    this.badgeContainer.setScale(controls.fireIndicator.size);
+    this.badgeContainer.setAlpha(controls.fireIndicator.opacity);
 
-    this.swapBtn.pos = { x: layout.swapBtn.x, y: layout.swapBtn.y };
-    this.swapBtn.container.setPosition(layout.swapBtn.x, layout.swapBtn.y);
+    // Shared / customized RLD & SWAP geometry (opacity affects visuals only, never hit area)
+    this._updateButtonVisual(this.reloadBtn, controls.reloadBtn.radius);
+    this._updateButtonVisual(this.swapBtn, controls.swapBtn.radius);
+
+    this.reloadBtn.pos = { x: controls.reloadBtn.x, y: controls.reloadBtn.y };
+    this.reloadBtn.container.setPosition(controls.reloadBtn.x, controls.reloadBtn.y);
+    this.reloadBtn.container.setAlpha(controls.reloadBtn.opacity);
+
+    this.swapBtn.pos = { x: controls.swapBtn.x, y: controls.swapBtn.y };
+    this.swapBtn.container.setPosition(controls.swapBtn.x, controls.swapBtn.y);
+    this.swapBtn.container.setAlpha(controls.swapBtn.opacity);
 
     this.setVisible(shouldShow);
     this._drawLeftStick(true);

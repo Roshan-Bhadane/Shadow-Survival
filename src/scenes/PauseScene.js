@@ -1,5 +1,11 @@
 import { COLORS, FONTS } from '../config.js';
 import { createButton, drawPanel, isCompactViewport, playSfx } from '../ui/MenuUI.js';
+import {
+  exitFullscreen,
+  isFullscreenActive,
+  isFullscreenSupported,
+  requestImmersiveFullscreen
+} from '../utils/mobileViewport.js';
 
 export class PauseScene extends Phaser.Scene {
   constructor() {
@@ -45,6 +51,7 @@ export class PauseScene extends Phaser.Scene {
     const width = this.scale.width;
     const height = this.scale.height;
     const compact = isCompactViewport(width, height);
+    const shortLandscape = width > height && height < 520;
     const settings = this.saveManager?.getSettings?.() || {
       musicEnabled: true,
       sfxEnabled: true,
@@ -59,8 +66,8 @@ export class PauseScene extends Phaser.Scene {
     dim.setInteractive(); // Swallow clicks behind modal
     this.content.add(dim);
 
-    const panelW = Math.min(width - 28, compact ? 344 : 430);
-    const panelH = compact ? 470 : 492;
+    const panelW = Math.min(width - 24, shortLandscape ? 540 : compact ? 344 : 430);
+    const panelH = shortLandscape ? Math.min(height - 20, 344) : compact ? 470 : 510;
     const panelX = width / 2;
     const panelY = height / 2;
 
@@ -69,7 +76,96 @@ export class PauseScene extends Phaser.Scene {
     drawPanel(bg, -panelW / 2, -panelH / 2, panelW, panelH, COLORS.amber, 10, 0x111419, 0.96, 0.85, 2);
     panel.add(bg);
 
-    let y = -panelH / 2 + 28;
+    const applySettings = (partial) => {
+      if (this.saveManager) {
+        const updated = this.saveManager.updateSettings(partial);
+        if (this.audioManager) {
+          if (typeof this.audioManager.applyVolumes === 'function') this.audioManager.applyVolumes();
+          if (typeof this.audioManager.refreshMusicState === 'function') this.audioManager.refreshMusicState();
+        }
+        const gameScene = this.scene.get('GameScene');
+        if (gameScene && typeof gameScene.applySettings === 'function') {
+          gameScene.applySettings(updated);
+        }
+      }
+      this._buildUI();
+    };
+
+    const toggleFs = async () => {
+      if (isFullscreenActive()) {
+        await exitFullscreen();
+      } else {
+        await requestImmersiveFullscreen(document.documentElement, { lockLandscape: true });
+      }
+      if (this.scene?.isActive?.()) this._buildUI();
+    };
+
+    if (shortLandscape) {
+      let y = -panelH / 2 + 14;
+      const title = this.add.text(0, y, 'PAUSED', {
+        fontFamily: FONTS.display,
+        fontSize: '26px',
+        fontStyle: 'bold',
+        color: COLORS.amberHex,
+        letterSpacing: 4
+      }).setOrigin(0.5, 0);
+      panel.add(title);
+      y += title.height + 2;
+
+      const sub = this.add.text(0, y, this.runData.mission?.title || (this.runData.mapId ? `${this.runData.mapId.toUpperCase()} SURVIVAL` : 'RUN SUSPENDED'), {
+        fontFamily: FONTS.body,
+        fontSize: '10px',
+        fontStyle: 'bold',
+        color: '#adb5bd',
+        letterSpacing: 1.4
+      }).setOrigin(0.5, 0);
+      panel.add(sub);
+      y += sub.height + 10;
+
+      const innerW = panelW - 36;
+      const halfGap = 10;
+      const halfW = Math.floor((innerW - halfGap) / 2);
+      const lx = -halfW / 2 - halfGap / 2;
+      const rx = halfW / 2 + halfGap / 2;
+
+      // Row 1: Resume / Restart
+      const r1Y = y + 22;
+      panel.add(createButton(this, { x: lx, y: r1Y, width: halfW, height: 44, label: 'RESUME', icon: 'icon_play', variant: 'primary', fontSize: 16, onClick: () => this._resumeGame() }));
+      panel.add(createButton(this, { x: rx, y: r1Y, width: halfW, height: 44, label: 'RESTART', icon: 'icon_restart', variant: 'secondary', fontSize: 15, onClick: () => this._restartGame() }));
+      y += 54;
+
+      // Row 2: 4-up Quick Settings
+      const qGap = 8;
+      const qW = Math.floor((innerW - qGap * 3) / 4);
+      const qY = y + 20;
+      const qx = (idx) => -innerW / 2 + qW / 2 + idx * (qW + qGap);
+      panel.add(createButton(this, { x: qx(0), y: qY, width: qW, height: 38, label: settings.shootingMode === 'auto' ? 'AIM: AUTO' : 'AIM: MAN', variant: settings.shootingMode === 'auto' ? 'success' : 'amber', fontSize: 11, radius: 6, onClick: () => applySettings({ shootingMode: settings.shootingMode === 'auto' ? 'manual' : 'auto' }) }));
+      panel.add(createButton(this, { x: qx(1), y: qY, width: qW, height: 38, label: `MUS: ${settings.musicEnabled ? 'ON' : 'OFF'}`, variant: settings.musicEnabled ? 'success' : 'ghost', fontSize: 11, radius: 6, onClick: () => applySettings({ musicEnabled: !settings.musicEnabled }) }));
+      panel.add(createButton(this, { x: qx(2), y: qY, width: qW, height: 38, label: `SFX: ${settings.sfxEnabled ? 'ON' : 'OFF'}`, variant: settings.sfxEnabled ? 'success' : 'ghost', fontSize: 11, radius: 6, onClick: () => applySettings({ sfxEnabled: !settings.sfxEnabled }) }));
+      panel.add(createButton(this, { x: qx(3), y: qY, width: qW, height: 38, label: `FX: ${settings.reducedEffects ? 'LOW' : 'FULL'}`, variant: settings.reducedEffects ? 'amber' : 'secondary', fontSize: 11, radius: 6, onClick: () => applySettings({ reducedEffects: !settings.reducedEffects }) }));
+      y += 50;
+
+      // Row 3: Fullscreen (if supported) + Mobile Controls
+      const r3Y = y + 20;
+      if (isFullscreenSupported()) {
+        const fsActive = isFullscreenActive();
+        panel.add(createButton(this, { x: lx, y: r3Y, width: halfW, height: 38, label: fsActive ? 'EXIT FULLSCREEN' : 'ENTER FULLSCREEN', variant: fsActive ? 'amber' : 'ghost', fontSize: 11, radius: 6, onClick: toggleFs }));
+        panel.add(createButton(this, { x: rx, y: r3Y, width: halfW, height: 38, label: 'CUSTOMIZE CONTROLS', icon: 'icon_settings', variant: 'secondary', fontSize: 11, radius: 6, onClick: () => this._confirmCustomizeControls() }));
+      } else {
+        panel.add(createButton(this, { x: 0, y: r3Y, width: innerW, height: 38, label: 'CUSTOMIZE MOBILE CONTROLS', icon: 'icon_settings', variant: 'secondary', fontSize: 12, radius: 6, onClick: () => this._confirmCustomizeControls() }));
+      }
+      y += 50;
+
+      // Row 4: Full Settings + Main Menu
+      const r4Y = y + 21;
+      panel.add(createButton(this, { x: lx, y: r4Y, width: halfW, height: 40, label: 'FULL SETTINGS', icon: 'icon_settings', variant: 'ghost', fontSize: 12, onClick: () => this._confirmFullSettings() }));
+      panel.add(createButton(this, { x: rx, y: r4Y, width: halfW, height: 40, label: 'MAIN MENU', icon: 'icon_home', variant: 'danger', fontSize: 13, onClick: () => this._exitToMenu() }));
+
+      this.content.add(panel);
+      return;
+    }
+
+    let y = -panelH / 2 + 24;
 
     const title = this.add.text(0, y, 'PAUSED', {
       fontFamily: FONTS.display,
@@ -89,7 +185,7 @@ export class PauseScene extends Phaser.Scene {
       letterSpacing: 1.5
     }).setOrigin(0.5, 0);
     panel.add(sub);
-    y += sub.height + 20;
+    y += sub.height + 16;
 
     const btnW = panelW - 44;
     const btnH = compact ? 44 : 46;
@@ -120,7 +216,7 @@ export class PauseScene extends Phaser.Scene {
       onClick: () => this._restartGame()
     });
     panel.add(restartBtn);
-    y += btnH + 16;
+    y += btnH + 14;
 
     // Inline quick settings panel
     const quickH = 128;
@@ -144,21 +240,6 @@ export class PauseScene extends Phaser.Scene {
     const rightX = cellW / 2 + colGap / 2;
     const row1Y = y + 52;
     const row2Y = y + 98;
-
-    const applySettings = (partial) => {
-      if (this.saveManager) {
-        const updated = this.saveManager.updateSettings(partial);
-        if (this.audioManager) {
-          if (typeof this.audioManager.applyVolumes === 'function') this.audioManager.applyVolumes();
-          if (typeof this.audioManager.refreshMusicState === 'function') this.audioManager.refreshMusicState();
-        }
-        const gameScene = this.scene.get('GameScene');
-        if (gameScene && typeof gameScene.applySettings === 'function') {
-          gameScene.applySettings(updated);
-        }
-      }
-      this._buildUI();
-    };
 
     const modeBtn = createButton(this, {
       x: leftX,
@@ -216,16 +297,20 @@ export class PauseScene extends Phaser.Scene {
       y: y + 20,
       width: btnW,
       height: 40,
-      label: 'FULL SETTINGS',
+      label: isFullscreenSupported() ? (isFullscreenActive() ? 'EXIT FULLSCREEN' : 'ENTER FULLSCREEN') : 'FULL SETTINGS',
       icon: 'icon_settings',
       variant: 'ghost',
-      fontSize: 14,
+      fontSize: 13,
       onClick: () => {
-        this._confirmFullSettings();
+        if (isFullscreenSupported()) {
+          toggleFs();
+        } else {
+          this._confirmFullSettings();
+        }
       }
     });
     panel.add(fullSettingsBtn);
-    y += 50;
+    y += 48;
 
     const menuBtn = createButton(this, {
       x: 0,
@@ -243,6 +328,13 @@ export class PauseScene extends Phaser.Scene {
     panel.add(menuBtn);
 
     this.content.add(panel);
+  }
+
+  _confirmCustomizeControls() {
+    playSfx(this, 'button_click');
+    // Launch ControlCustomizerScene safely as an overlay returning to PauseScene without losing active run
+    this.scene.launch('ControlCustomizerScene', { returnTo: 'PauseScene' });
+    this.scene.pause();
   }
 
   _saveActiveRunOnce() {

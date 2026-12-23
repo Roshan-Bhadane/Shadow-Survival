@@ -250,7 +250,11 @@ export function computeSettingsLayout(width, height) {
     const row3Top = 124;
     const dividerY = 192;
     const footerBtnH = 38;
-    const resetTop = Math.max(dividerY + 12, panelH - footerBtnH - 14);
+    const actionRowTop = Math.max(dividerY + 12, panelH - footerBtnH * 2 - 22);
+    const resetTop = Math.max(actionRowTop + footerBtnH + 10, panelH - footerBtnH - 12);
+    const innerW = panelW - padX * 2;
+    const triGap = 10;
+    const triW = Math.floor((innerW - triGap * 2) / 3);
 
     return {
       mode: 'landscape-2col',
@@ -279,13 +283,16 @@ export function computeSettingsLayout(width, height) {
       fxBtn: { x: rightX, y: row3Top + 12, w: colW, h: 46 },
       // Separated footer bar
       dividerY,
+      customizeBtn: { x: padX, y: actionRowTop, w: triW, h: footerBtnH },
+      fullscreenBtn: { x: padX + triW + triGap, y: actionRowTop, w: triW, h: footerBtnH },
+      installBtn: { x: padX + (triW + triGap) * 2, y: actionRowTop, w: triW, h: footerBtnH },
       resetBtn: { x: Math.round(panelW / 2 - 140), y: resetTop, w: 280, h: footerBtnH }
     };
   }
 
   // Standard single-column layout (Desktop & Portrait)
   const panelW = Math.min(width - 28, 560);
-  const panelH = Math.min(height - headerH - 28, 590);
+  const panelH = Math.min(height - headerH - 28, 636);
   const panelX = Math.round(width / 2 - panelW / 2);
   const panelY = Math.round(headerH + Math.max(14, (height - headerH - panelH) / 2));
   const padX = 20;
@@ -293,25 +300,31 @@ export function computeSettingsLayout(width, height) {
   const halfGap = 12;
   const halfW = Math.floor((innerW - halfGap) / 2);
 
-  let y = 20;
-  const musicToggle = { x: padX, y, w: halfW, h: 44 };
-  const sfxToggle = { x: padX + halfW + halfGap, y, w: halfW, h: 44 };
-  y += 58;
-  const musicSlider = { x: padX, y, w: innerW, h: 54 };
-  y += 66;
-  const sfxSlider = { x: padX, y, w: innerW, h: 54 };
-  y += 68;
-  const modeLabel = { x: padX, y, w: innerW, h: 18 };
-  y += 22;
-  const manualBtn = { x: padX, y, w: halfW, h: 44 };
-  const autoBtn = { x: padX + halfW + halfGap, y, w: halfW, h: 44 };
-  y += 58;
-  const sensSlider = { x: padX, y, w: innerW, h: 54 };
-  y += 68;
-  const fxBtn = { x: padX, y, w: innerW, h: 44 };
+  let y = 18;
+  const musicToggle = { x: padX, y, w: halfW, h: 42 };
+  const sfxToggle = { x: padX + halfW + halfGap, y, w: halfW, h: 42 };
+  y += 54;
+  const musicSlider = { x: padX, y, w: innerW, h: 52 };
   y += 62;
-  const resetY = Math.max(y + 4, panelH - 58);
-  const resetBtn = { x: padX, y: resetY, w: innerW, h: 42 };
+  const sfxSlider = { x: padX, y, w: innerW, h: 52 };
+  y += 64;
+  const modeLabel = { x: padX, y, w: innerW, h: 16 };
+  y += 20;
+  const manualBtn = { x: padX, y, w: halfW, h: 42 };
+  const autoBtn = { x: padX + halfW + halfGap, y, w: halfW, h: 42 };
+  y += 54;
+  const sensSlider = { x: padX, y, w: innerW, h: 52 };
+  y += 64;
+  const fxBtn = { x: padX, y, w: innerW, h: 42 };
+  y += 54;
+  const triGap = 8;
+  const triW = Math.floor((innerW - triGap * 2) / 3);
+  const customizeBtn = { x: padX, y, w: triW, h: 40 };
+  const fullscreenBtn = { x: padX + triW + triGap, y, w: triW, h: 40 };
+  const installBtn = { x: padX + (triW + triGap) * 2, y, w: triW, h: 40 };
+  y += 54;
+  const resetY = Math.max(y + 4, panelH - 54);
+  const resetBtn = { x: padX, y: resetY, w: innerW, h: 40 };
 
   return {
     mode: 'single-col',
@@ -326,7 +339,7 @@ export function computeSettingsLayout(width, height) {
     rightX: padX,
     halfW,
     halfGap,
-    btnH: 44,
+    btnH: 42,
     musicToggle,
     sfxToggle,
     musicSlider,
@@ -337,6 +350,9 @@ export function computeSettingsLayout(width, height) {
     sensSlider,
     fxBtn,
     dividerY: null,
+    customizeBtn,
+    fullscreenBtn,
+    installBtn,
     resetBtn
   };
 }

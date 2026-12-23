@@ -1,6 +1,22 @@
 import { COLORS, FONTS } from '../config.js';
 import { computeSettingsLayout } from '../utils/mobileLayout.js';
 import {
+  exitFullscreen,
+  isFullscreenActive,
+  isFullscreenSupported,
+  requestImmersiveFullscreen
+} from '../utils/mobileViewport.js';
+import {
+  INSTALL_GUIDE_NOTE,
+  INSTALL_GUIDE_STEPS,
+  applyServiceWorkerUpdate,
+  canPromptInstall,
+  getUpdateReady,
+  isStandaloneMode,
+  promptInstall,
+  subscribeInstallState
+} from '../utils/pwa.js';
+import {
   createButton,
   createIconButton,
   drawHorrorBackdrop,
@@ -16,7 +32,7 @@ export class SettingsScene extends Phaser.Scene {
     this.backdrop = null;
     this.content = null;
     this.returnTo = 'MainMenuScene';
-    this.resetStep = 0; // 0 idle, 1 inline confirm modal open
+    this.resetStep = 0; // 0 idle, 1 reset confirm modal, 2 install guide modal
     this._sliderCleanups = [];
   }
 
@@ -34,9 +50,17 @@ export class SettingsScene extends Phaser.Scene {
     this._onResize = () => this._buildUI();
     this.scale.on('resize', this._onResize);
 
+    this._unsubPwa = subscribeInstallState(() => {
+      if (this.scene?.isActive?.()) this._buildUI();
+    });
+
     this.events.once('shutdown', () => {
       this._clearSliderListeners();
       this.scale.off('resize', this._onResize);
+      if (this._unsubPwa) {
+        this._unsubPwa();
+        this._unsubPwa = null;
+      }
       if (this.backdrop) {
         this.backdrop.destroy();
         this.backdrop = null;
@@ -349,6 +373,64 @@ export class SettingsScene extends Phaser.Scene {
     });
     panel.add(fxBtn);
 
+    // Phase 15 action row: Mobile Controls Customizer, Fullscreen toggle, Install App / Update
+    const customizeBtn = createButton(this, {
+      x: sl.customizeBtn.x + sl.customizeBtn.w / 2,
+      y: sl.customizeBtn.y + sl.customizeBtn.h / 2,
+      width: sl.customizeBtn.w,
+      height: sl.customizeBtn.h,
+      label: isTwoCol ? 'CUSTOMIZE CONTROLS' : 'CUSTOMIZE LAYOUT',
+      icon: 'icon_settings',
+      variant: 'amber',
+      fontSize: isTwoCol ? 11 : 11,
+      onClick: () => {
+        this.scene.start('ControlCustomizerScene', { returnTo: 'SettingsScene' });
+      }
+    });
+
+    const fsSupported = isFullscreenSupported();
+    const fsActive = fsSupported && isFullscreenActive();
+    const fullscreenBtn = createButton(this, {
+      x: sl.fullscreenBtn.x + sl.fullscreenBtn.w / 2,
+      y: sl.fullscreenBtn.y + sl.fullscreenBtn.h / 2,
+      width: sl.fullscreenBtn.w,
+      height: sl.fullscreenBtn.h,
+      label: !fsSupported ? 'FULLSCREEN N/A' : fsActive ? 'EXIT FULLSCREEN' : 'ENTER FULLSCREEN',
+      variant: fsActive ? 'amber' : 'secondary',
+      disabled: !fsSupported,
+      fontSize: 11,
+      onClick: async () => {
+        if (isFullscreenActive()) {
+          await exitFullscreen();
+        } else {
+          const res = await requestImmersiveFullscreen(document.documentElement, { lockLandscape: true });
+          if (!res.entered) showToast(this, 'FULLSCREEN UNAVAILABLE', COLORS.amberHex);
+        }
+        if (this.scene?.isActive?.()) this._buildUI();
+      }
+    });
+
+    const updateReady = getUpdateReady();
+    const standalone = isStandaloneMode();
+    const installBtn = createButton(this, {
+      x: sl.installBtn.x + sl.installBtn.w / 2,
+      y: sl.installBtn.y + sl.installBtn.h / 2,
+      width: sl.installBtn.w,
+      height: sl.installBtn.h,
+      label: updateReady ? 'UPDATE READY' : standalone ? 'APP INSTALLED' : 'INSTALL APP',
+      variant: updateReady ? 'success' : standalone ? 'ghost' : 'secondary',
+      fontSize: 11,
+      onClick: () => {
+        if (updateReady) {
+          applyServiceWorkerUpdate();
+          return;
+        }
+        this.resetStep = 2;
+        this._buildUI();
+      }
+    });
+    panel.add([customizeBtn, fullscreenBtn, installBtn]);
+
     // Reset progress button (separated in bottom footer bar on landscape)
     const resetBtn = createButton(this, {
       x: sl.resetBtn.x + sl.resetBtn.w / 2,
@@ -426,6 +508,80 @@ export class SettingsScene extends Phaser.Scene {
         }
       });
       modal.add([cancelBtn, confirmBtn]);
+      this.content.add(modal);
+    }
+
+    // Inline Install Shadow Survival PWA Guide modal
+    if (this.resetStep === 2) {
+      const dim = this.add.rectangle(width / 2, height / 2, width, height, 0x050608, 0.78).setInteractive();
+      this.content.add(dim);
+
+      const mW = Math.min(width - 36, 440);
+      const mH = Math.min(height - 32, 310);
+      const modal = this.add.container(width / 2, height / 2);
+      const mBg = this.add.graphics();
+      drawPanel(mBg, -mW / 2, -mH / 2, mW, mH, COLORS.amber, 10, 0x111419, 0.98, 0.92, 2);
+      modal.add(mBg);
+
+      const mTitle = this.add.text(0, -mH / 2 + 24, 'INSTALL SHADOW SURVIVAL', {
+        fontFamily: FONTS.display,
+        fontSize: '20px',
+        fontStyle: 'bold',
+        color: COLORS.amberHex,
+        letterSpacing: 1.5
+      }).setOrigin(0.5, 0);
+
+      const guideText = INSTALL_GUIDE_STEPS.map((s, idx) => `${idx + 1}. ${s}`).join('\n');
+      const mBody = this.add.text(-mW / 2 + 22, -mH / 2 + 64, guideText, {
+        fontFamily: FONTS.body,
+        fontSize: '12px',
+        color: COLORS.boneHex,
+        lineSpacing: 8,
+        wordWrap: { width: mW - 44 }
+      }).setOrigin(0, 0);
+
+      const mNote = this.add.text(0, mH / 2 - 84, INSTALL_GUIDE_NOTE, {
+        fontFamily: FONTS.body,
+        fontSize: '10px',
+        color: '#9aa0a6',
+        align: 'center',
+        wordWrap: { width: mW - 40 }
+      }).setOrigin(0.5);
+
+      modal.add([mTitle, mBody, mNote]);
+
+      const canPrompt = canPromptInstall();
+      const closeW = canPrompt ? Math.floor((mW - 52) / 2) : 160;
+      if (canPrompt) {
+        modal.add(createButton(this, {
+          x: -closeW / 2 - 6,
+          y: mH / 2 - 38,
+          width: closeW,
+          height: 40,
+          label: 'INSTALL NOW',
+          variant: 'success',
+          fontSize: 13,
+          onClick: async () => {
+            const res = await promptInstall();
+            showToast(this, res.outcome === 'accepted' ? 'INSTALLING APP' : 'INSTALL CANCELLED', res.outcome === 'accepted' ? COLORS.greenHex : COLORS.amberHex);
+            this.resetStep = 0;
+            if (this.scene?.isActive?.()) this._buildUI();
+          }
+        }));
+      }
+      modal.add(createButton(this, {
+        x: canPrompt ? closeW / 2 + 6 : 0,
+        y: mH / 2 - 38,
+        width: closeW,
+        height: 40,
+        label: 'CLOSE',
+        variant: 'secondary',
+        fontSize: 13,
+        onClick: () => {
+          this.resetStep = 0;
+          this._buildUI();
+        }
+      }));
       this.content.add(modal);
     }
   }

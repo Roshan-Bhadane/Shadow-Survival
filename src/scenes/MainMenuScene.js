@@ -7,8 +7,17 @@ import {
   formatTime,
   hasTexture,
   isCompactViewport,
-  playSfx
+  isTouchDevice,
+  playSfx,
+  showToast
 } from '../ui/MenuUI.js';
+import {
+  exitFullscreen,
+  isFullscreenActive,
+  isFullscreenSupported,
+  requestImmersiveFullscreen,
+  subscribeFullscreenChange
+} from '../utils/mobileViewport.js';
 
 export class MainMenuScene extends Phaser.Scene {
   constructor() {
@@ -47,8 +56,18 @@ export class MainMenuScene extends Phaser.Scene {
     };
     this.scale.on('resize', this._onResize);
 
+    this._unsubFullscreen = subscribeFullscreenChange(() => {
+      if (this.scene?.isActive?.()) {
+        this._buildUI();
+      }
+    });
+
     this.events.once('shutdown', () => {
       this.scale.off('resize', this._onResize);
+      if (this._unsubFullscreen) {
+        this._unsubFullscreen();
+        this._unsubFullscreen = null;
+      }
       if (this.backdrop) {
         this.backdrop.destroy();
         this.backdrop = null;
@@ -93,6 +112,34 @@ export class MainMenuScene extends Phaser.Scene {
     const shortLandscape = width > height && height < 520;
     // Measure vertical budget cleanly from top down so portrait 390x844 and landscape 844x390 never overlap
     let cursorY = shortLandscape ? 14 : compact ? Math.max(24, Math.round(height * 0.045)) : Math.max(34, Math.round(height * 0.065));
+
+    // Top-right Fullscreen toggle on mobile/touch or compact viewports when supported
+    if ((compact || isTouchDevice()) && isFullscreenSupported()) {
+      const fsActive = isFullscreenActive();
+      const fsW = shortLandscape ? 132 : 124;
+      const fsH = 38;
+      const fsBtn = createButton(this, {
+        x: width - fsW / 2 - 12,
+        y: fsH / 2 + 10,
+        width: fsW,
+        height: fsH,
+        label: fsActive ? 'EXIT FULL' : 'ENTER FULLSCREEN',
+        variant: fsActive ? 'amber' : 'ghost',
+        fontSize: fsActive ? 11 : 10,
+        radius: 6,
+        onClick: async () => {
+          if (isFullscreenActive()) {
+            await exitFullscreen();
+          } else {
+            const res = await requestImmersiveFullscreen(document.documentElement, { lockLandscape: true });
+            if (!res.entered) {
+              showToast(this, 'FULLSCREEN UNAVAILABLE', COLORS.amberHex);
+            }
+          }
+        }
+      });
+      this.content.add(fsBtn);
+    }
 
     // Edition / status eyebrow
     const eyebrow = this.add.text(width / 2, cursorY, 'OUTBREAK CONTAINMENT // V' + GAME_INFO.version, {

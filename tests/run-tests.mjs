@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { SaveManager, sanitizeSaveData } from '../src/systems/SaveManager.js';
 import { AchievementManager } from '../src/systems/AchievementManager.js';
 import { WeaponSystem } from '../src/systems/WeaponSystem.js';
@@ -27,7 +30,36 @@ import {
   shouldUseTouchControls
 } from '../src/utils/mobileLayout.js';
 import { VirtualJoystick } from '../src/ui/VirtualJoystick.js';
+import {
+  CONTROL_IDS,
+  CONTROL_LIMITS,
+  MOBILE_CONTROLS_STORAGE_KEY,
+  MOBILE_CONTROLS_VERSION,
+  getDefaultMobileControls,
+  loadMobileControls,
+  resetAllMobileControls,
+  resetControlToDefault,
+  resolveControlLayout,
+  sanitizeMobileControls,
+  saveMobileControls,
+  snapControlPosition,
+  toNormalizedPosition
+} from '../src/systems/MobileControlsConfig.js';
+import {
+  getOrientationGuardCopy,
+  isPortraitOrientation,
+  shouldBlockPortrait
+} from '../src/utils/mobileViewport.js';
+import {
+  INSTALL_GUIDE_NOTE,
+  INSTALL_GUIDE_STEPS,
+  canPromptInstall,
+  getUpdateReady,
+  isStandaloneMode
+} from '../src/utils/pwa.js';
 const VirtualJoystickProto = VirtualJoystick.prototype;
+const TESTS_DIR = path.dirname(fileURLToPath(import.meta.url));
+const PROJECT_ROOT = path.resolve(TESTS_DIR, '..');
 
 class MemoryStorage {
   constructor(init = {}) { this.map = new Map(Object.entries(init)); }
@@ -563,6 +595,9 @@ test('C2: SettingsScene layout fits inside panel with zero overlap at 844x390, 9
       autoBtn: toRect(sl.autoBtn),
       sensSlider: toRect(sl.sensSlider),
       fxBtn: toRect(sl.fxBtn),
+      customizeBtn: toRect(sl.customizeBtn),
+      fullscreenBtn: toRect(sl.fullscreenBtn),
+      installBtn: toRect(sl.installBtn),
       resetBtn: toRect(sl.resetBtn)
     };
     const entries = Object.entries(controls);
@@ -717,4 +752,162 @@ test('VirtualJoystick.resetAll clears pending queued actions, button pointers, a
   assert.equal(ctrl.getAimState().firing, false);
 });
 
-console.log(`\nALL ${passed} CORE, PHASE 13, PHASE 14 & PHASE 14.1 REGRESSION TESTS PASSED.\n`);
+// --- Phase 15 Tests: Orientation Guard, PWA Assets, Mobile Controls Customizer ---
+test('Phase 15: Orientation guard blocks portrait mobile only, never landscape or desktop', () => {
+  assert.equal(isPortraitOrientation(390, 844), true);
+  assert.equal(isPortraitOrientation(844, 390), false);
+  assert.equal(shouldBlockPortrait({ width: 360, height: 800, hasCoarsePointer: true }), true);
+  assert.equal(shouldBlockPortrait({ width: 390, height: 844, hasCoarsePointer: false }), true);
+  assert.equal(shouldBlockPortrait({ width: 844, height: 390, hasCoarsePointer: true }), false);
+  assert.equal(shouldBlockPortrait({ width: 915, height: 412, hasCoarsePointer: true }), false);
+  assert.equal(shouldBlockPortrait({ width: 640, height: 720, hasCoarsePointer: false }), false);
+  assert.equal(shouldBlockPortrait({ width: 1280, height: 720, hasCoarsePointer: false }), false);
+  const copy = getOrientationGuardCopy();
+  assert.equal(copy.title, 'ROTATE YOUR DEVICE');
+  assert.equal(copy.subtitle, 'Shadow Survival is designed for landscape gameplay.');
+});
+
+test('Phase 15: MobileControlsConfig sanitizes corrupted data and enforces opacity & threshold invariants', () => {
+  assert.deepEqual(sanitizeMobileControls(null), getDefaultMobileControls());
+  assert.deepEqual(sanitizeMobileControls([]), getDefaultMobileControls());
+  assert.deepEqual(sanitizeMobileControls({ version: 999, controls: {} }), getDefaultMobileControls());
+
+  const clean = sanitizeMobileControls({
+    version: MOBILE_CONTROLS_VERSION,
+    controls: {
+      moveStick: { x: -5, y: 9, size: 5, opacity: 0.01, sensitivity: 9, deadZone: 0.9, maxResponse: 0.1 },
+      aimStick: { x: Number.NaN, y: 0.7, size: 0.1, opacity: 0, sensitivity: 0.1, deadZone: 0.35, fireThreshold: 0.42 },
+      fireIndicator: { x: 0.5, y: 0.5, size: 1.2, opacity: 0.5 },
+      reloadBtn: { x: 0.8, y: 0.5, size: 1.1, opacity: 0.25 },
+      swapBtn: { x: 0.9, y: 0.3, size: 1.0, opacity: 1.5 }
+    }
+  });
+
+  assert.equal(clean.controls.moveStick.size, CONTROL_LIMITS.size.max);
+  assert.equal(clean.controls.moveStick.opacity, CONTROL_LIMITS.opacity.min);
+  assert.equal(clean.controls.moveStick.maxResponse, CONTROL_LIMITS.maxResponse.min);
+  assert.equal(clean.controls.moveStick.x, 0.04);
+  assert.equal(clean.controls.moveStick.y, 0.96);
+  assert.equal(clean.controls.aimStick.x, null);
+  assert.equal(clean.controls.aimStick.size, CONTROL_LIMITS.size.min);
+  assert.equal(clean.controls.aimStick.opacity, CONTROL_LIMITS.opacity.min);
+  assert.ok(
+    clean.controls.aimStick.fireThreshold >= clean.controls.aimStick.deadZone + 0.12 - 1e-6,
+    'fireThreshold must stay strictly above deadZone'
+  );
+  assert.equal(clean.controls.swapBtn.opacity, 1.0);
+});
+
+test('Phase 15: MobileControlsConfig persists, resets single control, resets all, and recovers from bad JSON', () => {
+  const store = new MemoryStorage({ [MOBILE_CONTROLS_STORAGE_KEY]: '{{corrupt' });
+  assert.deepEqual(loadMobileControls(store), getDefaultMobileControls());
+  assert.equal(saveMobileControls(getDefaultMobileControls(), null), false);
+
+  const custom = getDefaultMobileControls();
+  custom.controls.moveStick.x = 0.18;
+  custom.controls.moveStick.y = 0.72;
+  custom.controls.moveStick.size = 1.25;
+  custom.controls.reloadBtn.opacity = 0.45;
+  assert.equal(saveMobileControls(custom, store), true);
+
+  const reloaded = loadMobileControls(store);
+  assert.equal(reloaded.controls.moveStick.x, 0.18);
+  assert.equal(reloaded.controls.moveStick.size, 1.25);
+  assert.equal(reloaded.controls.reloadBtn.opacity, 0.45);
+
+  const singleReset = resetControlToDefault(reloaded, 'moveStick');
+  assert.equal(singleReset.controls.moveStick.x, null);
+  assert.equal(singleReset.controls.moveStick.size, 1.0);
+  assert.equal(singleReset.controls.reloadBtn.opacity, 0.45);
+
+  const allReset = resetAllMobileControls();
+  assert.deepEqual(allReset, getDefaultMobileControls());
+});
+
+test('Phase 15: resolveControlLayout clamps custom controls safely across target viewports', () => {
+  const cfg = getDefaultMobileControls();
+  cfg.controls.moveStick = { ...cfg.controls.moveStick, x: 0.01, y: 0.99, size: 1.4, opacity: 0.5 };
+  cfg.controls.aimStick = { ...cfg.controls.aimStick, x: 0.99, y: 0.99, size: 1.3, opacity: 0.6 };
+  cfg.controls.reloadBtn = { ...cfg.controls.reloadBtn, x: 0.01, y: 0.01, size: 1.2, opacity: 0.4 };
+  cfg.controls.swapBtn = { ...cfg.controls.swapBtn, x: 0.99, y: 0.01, size: 1.2, opacity: 0.4 };
+  const safe = { top: 20, right: 24, bottom: 18, left: 24 };
+
+  for (const [w, h] of [[360, 800], [390, 844], [800, 360], [844, 390], [915, 412], [1280, 720]]) {
+    const res = resolveControlLayout(w, h, safe, cfg);
+    for (const id of CONTROL_IDS) {
+      const c = res.controls[id];
+      const hw = id === 'fireIndicator' ? c.width / 2 : c.radius;
+      const hh = id === 'fireIndicator' ? c.height / 2 : c.radius;
+      assert.ok(c.x - hw >= safe.left, `${w}x${h} ${id} left inside safe area`);
+      assert.ok(c.x + hw <= w - safe.right, `${w}x${h} ${id} right inside safe area`);
+      assert.ok(c.y - hh >= safe.top, `${w}x${h} ${id} top inside safe area`);
+      assert.ok(c.y + hh <= h - safe.bottom, `${w}x${h} ${id} bottom inside safe area`);
+    }
+    assert.equal(res.moveParams.sensitivity, 1.0);
+    assert.equal(res.aimParams.fireThreshold, 0.62);
+  }
+
+  const norm = toNormalizedPosition(50, 50, 844, 390, 28, safe);
+  assert.ok(norm.x >= 0.04 && norm.x <= 0.96);
+  assert.ok(norm.y >= 0.04 && norm.y <= 0.96);
+
+  const snapped = snapControlPosition(425, 198, 844, 390, [], 10);
+  assert.equal(snapped.x, 422);
+  assert.equal(snapped.y, 195);
+  assert.equal(snapped.snapX, 422);
+  assert.equal(snapped.snapY, 195);
+});
+
+test('Phase 15: TwinStickInput honors independent sensitivity, deadZone, maxResponse, and fireThreshold', () => {
+  const lowPeak = computeStickVector(48, 0, 48, 0.14, 1.0, 0.7);
+  assert.ok(Math.abs(lowPeak.magnitude - 0.7) < 0.001);
+
+  const highSensMove = computeStickVector(20, 0, 48, 0.14, 1.6, 1.0);
+  const stdMove = computeStickVector(20, 0, 48, 0.14, 1.0, 1.0);
+  assert.ok(highSensMove.magnitude > stdMove.magnitude);
+
+  const customDz = computeStickVector(12, 0, 48, 0.30, 1.0, 1.0);
+  assert.equal(customDz.active, false);
+
+  const highThreshAim = computeAimStickState(38, 0, 54, 0.14, 0.80, 1.0);
+  assert.equal(highThreshAim.zone, 'aim');
+  assert.equal(highThreshAim.firing, false);
+
+  const lowThreshAim = computeAimStickState(30, 0, 54, 0.14, 0.50, 1.0);
+  assert.equal(lowThreshAim.zone, 'fire');
+  assert.equal(lowThreshAim.firing, true);
+});
+
+test('Phase 15: PWA manifest, icons, service worker, and client helpers are valid', () => {
+  const manifestPath = path.join(PROJECT_ROOT, 'public', 'manifest.webmanifest');
+  const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+  assert.equal(manifest.name, 'SHADOW SURVIVAL');
+  assert.equal(manifest.display, 'standalone');
+  assert.equal(manifest.orientation, 'landscape');
+  assert.equal(manifest.start_url, './');
+  assert.equal(manifest.scope, './');
+  assert.ok(manifest.icons.length >= 3);
+
+  const pngSig = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  for (const icon of manifest.icons) {
+    assert.ok(icon.src.startsWith('./'), `icon src must be relative: ${icon.src}`);
+    const full = path.join(PROJECT_ROOT, 'public', icon.src.replace(/^\.\//, ''));
+    const buf = fs.readFileSync(full);
+    assert.deepEqual(buf.subarray(0, 8), pngSig, `${icon.src} must be valid PNG`);
+  }
+  const appleIcon = path.join(PROJECT_ROOT, 'public', 'assets', 'icons', 'apple-touch-icon.png');
+  assert.deepEqual(fs.readFileSync(appleIcon).subarray(0, 8), pngSig);
+
+  const swText = fs.readFileSync(path.join(PROJECT_ROOT, 'public', 'sw.js'), 'utf8');
+  assert.match(swText, /CACHE_VERSION\s*=\s*['"]shadow-survival-v/);
+  assert.match(swText, /SKIP_WAITING/);
+  assert.match(swText, /caches\.delete/);
+
+  assert.ok(Array.isArray(INSTALL_GUIDE_STEPS) && INSTALL_GUIDE_STEPS.length >= 4);
+  assert.ok(typeof INSTALL_GUIDE_NOTE === 'string' && INSTALL_GUIDE_NOTE.length > 0);
+  assert.equal(isStandaloneMode(null), false);
+  assert.equal(canPromptInstall(), false);
+  assert.equal(getUpdateReady(), false);
+});
+
+console.log(`\nALL ${passed} CORE, PHASE 13, 14, 14.1 & 15 REGRESSION TESTS PASSED.\n`);
