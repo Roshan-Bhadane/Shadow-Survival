@@ -187,6 +187,7 @@ export function updateZombiesAI(zombies, playerPos, obstacles = [], dtSec = 0.01
 }
 
 /**
+ * @deprecated Use findCursorTarget / resolveShootingIntent instead.
  * Selects the best alive enemy target for Auto-Shooting Mode within maxRange.
  * Strongly prefers enemies with unobstructed line-of-sight (via lineIntersectsRect).
  * Returns { x, y, entity, isBoss, dist, hasLOS } or null.
@@ -245,4 +246,106 @@ export function findAutoAimTarget(playerPos, zombies = [], boss = null, maxRange
   }
 
   return bestVisible || bestOccluded;
+}
+
+/**
+ * Finds the active hovered enemy under the cursor within maxRange and strict unobstructed LOS.
+ * Returns { x, y, entity, isBoss, distToCursor, distToPlayer, hasLOS: true } or null.
+ */
+export function findCursorTarget(
+  cursorWorldPos,
+  playerPos,
+  zombies = [],
+  boss = null,
+  maxRange = 760,
+  obstacles = [],
+  hoverPadding = 16
+) {
+  if (!cursorWorldPos || !playerPos) return null;
+
+  let best = null;
+  const maxRangeSq = maxRange * maxRange;
+
+  const consider = (entity, isBoss) => {
+    if (!entity || !entity.active) return;
+
+    const playerDistSq = distSq(playerPos.x, playerPos.y, entity.x, entity.y);
+    if (playerDistSq > maxRangeSq) return;
+
+    const hitRadius = (entity.radius || 20) + hoverPadding;
+    const cursorDistSq = distSq(cursorWorldPos.x, cursorWorldPos.y, entity.x, entity.y);
+    if (cursorDistSq > hitRadius * hitRadius) return;
+
+    if (!hasLineOfSight(playerPos.x, playerPos.y, entity.x, entity.y, obstacles)) {
+      return;
+    }
+
+    const distToCursor = Math.sqrt(cursorDistSq);
+    const distToPlayer = Math.sqrt(playerDistSq);
+
+    if (
+      !best ||
+      distToCursor < best.distToCursor - 1e-9 ||
+      (Math.abs(distToCursor - best.distToCursor) <= 1e-9 && distToPlayer < best.distToPlayer)
+    ) {
+      best = {
+        x: entity.x,
+        y: entity.y,
+        entity,
+        isBoss,
+        distToCursor,
+        distToPlayer,
+        hasLOS: true
+      };
+    }
+  };
+
+  if (zombies) {
+    for (let i = 0; i < zombies.length; i++) {
+      consider(zombies[i], false);
+    }
+  }
+
+  if (boss && boss.active) {
+    consider(boss, true);
+  }
+
+  return best;
+}
+
+/**
+ * Resolves aim angle, hovered target, and firing intent for both 'auto' and 'manual' shooting modes.
+ * Returns { aimAngle, target, wantsFire, canAttemptFire }.
+ */
+export function resolveShootingIntent({
+  shootingMode = 'manual',
+  cursorWorldPos = null,
+  playerPos = null,
+  zombies = [],
+  boss = null,
+  maxRange = 760,
+  obstacles = [],
+  mouseDown = false,
+  firePressed = false,
+  hasAmmo = false,
+  isReloading = false,
+  hoverPadding = 16
+} = {}) {
+  const aimAngle = cursorWorldPos && playerPos
+    ? Math.atan2(cursorWorldPos.y - playerPos.y, cursorWorldPos.x - playerPos.x)
+    : 0;
+
+  let target = null;
+  let wantsFire = false;
+
+  if (shootingMode === 'auto') {
+    target = findCursorTarget(cursorWorldPos, playerPos, zombies, boss, maxRange, obstacles, hoverPadding);
+    wantsFire = Boolean(target);
+  } else {
+    target = null;
+    wantsFire = Boolean(mouseDown || firePressed);
+  }
+
+  const canAttemptFire = wantsFire && Boolean(hasAmmo) && !isReloading;
+  return { aimAngle, target, wantsFire, canAttemptFire };
 }

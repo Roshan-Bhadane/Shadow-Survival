@@ -430,32 +430,40 @@ export function createIconButton(scene, opts = {}) {
   let glyphText = null;
 
   const buildForeground = () => {
-    if (iconObj) {
-      iconObj.destroy();
-      iconObj = null;
-    }
-    if (glyphText) {
-      glyphText.destroy();
-      glyphText = null;
-    }
     if (currentIcon && hasTexture(scene, currentIcon)) {
-      iconObj = scene.add.image(0, 0, currentIcon);
+      if (glyphText) {
+        glyphText.destroy();
+        glyphText = null;
+      }
       const target = iconSize || Math.round(size * 0.56);
+      if (!iconObj || !iconObj.scene) {
+        iconObj = scene.add.image(0, 0, currentIcon);
+        container.add(iconObj);
+      } else if (iconObj.texture?.key !== currentIcon) {
+        iconObj.setTexture(currentIcon);
+      }
       const maxDim = Math.max(iconObj.width, iconObj.height, 1);
       iconObj.setScale(target / maxDim);
       iconObj.setTint(currentTint);
-      container.add(iconObj);
     } else {
-      glyphText = scene.add.text(0, 0, glyph, {
-        fontFamily: FONTS.display,
-        fontSize: `${Math.round(size * 0.45)}px`,
-        fontStyle: 'bold',
-        color: COLORS.boneHex
-      }).setOrigin(0.5);
-      container.add(glyphText);
+      if (iconObj) {
+        iconObj.destroy();
+        iconObj = null;
+      }
+      if (!glyphText || !glyphText.scene) {
+        glyphText = scene.add.text(0, 0, glyph, {
+          fontFamily: FONTS.display,
+          fontSize: `${Math.round(size * 0.45)}px`,
+          fontStyle: 'bold',
+          color: COLORS.boneHex
+        }).setOrigin(0.5);
+        container.add(glyphText);
+      } else {
+        glyphText.setText(glyph);
+      }
     }
     // Keep hitZone on top
-    if (hitZone) container.bringToTop(hitZone);
+    if (hitZone && hitZone.scene) container.bringToTop(hitZone);
   };
 
   const renderBg = () => {
@@ -464,7 +472,7 @@ export function createIconButton(scene, opts = {}) {
     drawPanel(bg, -size / 2, -size / 2, size, size, border, radius, fill, 0.92, isActive || isHovered ? 0.95 : 0.72, isActive ? 2 : 1.5);
   };
 
-  const hitZone = scene.add.zone(0, 0, size, size).setInteractive({ useHandCursor: true });
+  const hitZone = scene.add.zone(0, 0, size, size).setScrollFactor(0).setInteractive({ useHandCursor: true });
   buildForeground();
   renderBg();
   container.add(hitZone);
@@ -488,6 +496,9 @@ export function createIconButton(scene, opts = {}) {
   });
 
   container.setIcon = (newKey, newTint = currentTint) => {
+    if (currentIcon === newKey && currentTint === newTint && (iconObj || glyphText)) {
+      return container;
+    }
     currentIcon = newKey;
     currentTint = newTint;
     buildForeground();

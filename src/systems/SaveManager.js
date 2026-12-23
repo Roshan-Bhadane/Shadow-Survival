@@ -317,22 +317,38 @@ export class SaveManager {
 
   completeMission(missionId, rewardCoins) {
     const mission = MISSION_MAP[missionId];
-    if (!mission) return false;
+    if (!mission) {
+      return { completed: false, firstClear: false, reward: 0 };
+    }
+
+    const rawCompleted = this.data.completedMissions;
+    const hadInvalid = !Array.isArray(rawCompleted);
+    const sanitizedCompleted = uniqueValidIds(rawCompleted, MISSION_IDS);
+    const hadDuplicatesOrJunk = !hadInvalid && sanitizedCompleted.length !== rawCompleted.length;
+    this.data.completedMissions = sanitizedCompleted;
 
     const alreadyCompleted = this.data.completedMissions.includes(missionId);
-    if (!alreadyCompleted) {
+    const firstClear = !alreadyCompleted;
+    let reward = 0;
+
+    if (firstClear) {
       this.data.completedMissions.push(missionId);
+      const payout =
+        rewardCoins === undefined
+          ? safeNonNegInt(mission.rewardCoins, 0)
+          : safeNonNegInt(rewardCoins, 0);
+      reward = payout;
+      if (reward > 0) {
+        this.data.coins += reward;
+        this.data.totalCoinsEarned += reward;
+      }
     }
 
-    const payout =
-      rewardCoins === undefined ? mission.rewardCoins : safeNonNegInt(rewardCoins, 0);
-    if (payout > 0) {
-      this.data.coins += payout;
-      this.data.totalCoinsEarned += payout;
+    if (firstClear || hadInvalid || hadDuplicatesOrJunk) {
+      this.save();
     }
 
-    this.save();
-    return !alreadyCompleted;
+    return { completed: true, firstClear, reward };
   }
 
   recordRun({

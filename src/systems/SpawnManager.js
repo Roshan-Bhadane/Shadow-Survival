@@ -33,9 +33,10 @@ export class SpawnManager {
         y: zone.y + Math.random() * h
       };
     }
-    if (typeof zone.radius === 'number') {
+    const radius = typeof zone.r === 'number' ? zone.r : (typeof zone.radius === 'number' ? zone.radius : null);
+    if (radius !== null) {
       const a = Math.random() * Math.PI * 2;
-      const r = Math.random() * zone.radius;
+      const r = Math.sqrt(Math.random()) * radius;
       return {
         x: zone.x + Math.cos(a) * r,
         y: zone.y + Math.sin(a) * r

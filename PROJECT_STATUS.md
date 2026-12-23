@@ -1,18 +1,16 @@
 # SHADOW SURVIVAL — PROJECT STATUS
 
-**Status:** Complete & Production-Ready  
+**Status:** Phase 13 Stabilization Complete (~88% verified completion)  
 **Folder:** `C:\Users\ROSHAN\OneDrive\Desktop\game dev\SHADOW SURVIVAL`  
 **Tagline:** THE DEAD ARE COMING. HOW LONG WILL YOU SURVIVE?
 
 ## Completed Phases
-- [x] Phase 0 — Architecture & Parallel Multi-Agent Plan
-- [x] Phase 1 — Foundation (`package.json`, `vite.config.js`, `index.html`, `src/config.js`, `npm install`)
-- [x] Phase 2–8 — Parallel Multi-Agent Execution:
-  - **Agent A (Art & Audio):** 74 verified local assets (54 `<clipPath>`-guarded SVGs + 20 16-bit 44.1 kHz WAV SFX).
-  - **Agent B (Systems & Maps):** 11 ES modules (`math`, `SaveManager`, `AchievementManager`, `UpgradeSystem`, `WeaponSystem`, `AudioManager`, `WaveManager`, 3 maps + `MapManager`).
-  - **Agent C (Entities & AI):** 9 modules (`Player`, `Zombie`, `Boss`, `Projectile`, `Pickup`, `ZombieAISystem`, `CollisionSystem`, `SpawnManager`, `BossManager`).
-  - **Agent D (UI & Progression Scenes):** 12 modules (`MenuUI`, `HUD`, `VirtualJoystick`, `Boot`, `Preload`, `MainMenu`, `Pause`, `GameOver`, `Campaign`, `Shop`, `Settings`, `Achievements`).
-- [x] Phase 9 — Integration (`GameScene.js`, `main.js`, prop texture aliases, audio WAV aliases, `getPlayerBonusStats`/`completeMission`/`isNewRecord` fixes).
-- [x] Phase 10 — Automated Tests (**9 / 9 PASS**) + Live Browser QA (**0 console errors**, post-QA fixes applied & rebuilt).
-- [x] Phase 11 — Production Build (`dist/` verified, `78` total files, `52.40 kB` gzip game chunk).
-- [x] Phase 12 — Final Documentation (`README.md`, `ASSET_CREDITS.md`, `docs/ARCHITECTURE.md`, `FINAL_REPORT.md`).
+- [x] Phase 0–12 — Full build (10 scenes, 74 local assets, 3 maps, 5 weapons, 5 zombie types, 3 bosses, Campaign & Survival modes, Shop, Achievements, Save system)
+- [x] Technical Audit — [SHADOW_SURVIVAL_AUDIT_REPORT.md](SHADOW_SURVIVAL_AUDIT_REPORT.md)
+- [x] **Phase 13 — P0/P1 Stabilization & Cursor-Targeted Shooting** — [PHASE_13_STABILIZATION_REPORT.md](PHASE_13_STABILIZATION_REPORT.md):
+  - Git initialized with clean baseline commit & `.gitignore`.
+  - Cursor-targeted `AUTO` shooting (`findCursorTarget`, `resolveShootingIntent`), strict LOS, no `bestOccluded` fallback.
+  - Fixed `pointerupoutside`/`blur` stuck firing, mode-switch `mouseDown` reset, quick-slot click-through, duplicate top-right HUD handlers, throttled `'empty'` SFX, and per-frame `muteBtn.setIcon()` recreate leak.
+  - Fixed `SpawnManager` `zone.r`, `SaveManager.completeMission()` first-clear-only reward, Pause run-stat saving & `FULL SETTINGS` confirmation modal, boss double-count, boss `difficultyMult` & summon tracking/cleanup, swept `segmentIntersectsCircle` bullet collision, and canonical `AudioManager` throttling & 20-key synth fallbacks.
+  - **Verification:** **21 / 21 unit + regression tests PASS**, **`vite build` EXIT 0 (`5.09s`)**, **7 / 7 live browser checks PASS (`0` console errors)** at `http://127.0.0.1:4175`.
+- [ ] Phase 14 — P2 Visual Polish, Boss Fidelity & Performance Pass (see backlog in `PHASE_13_STABILIZATION_REPORT.md`)

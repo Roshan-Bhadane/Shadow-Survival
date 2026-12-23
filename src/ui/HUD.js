@@ -161,7 +161,7 @@ export class HUD {
       letterSpacing: 1
     }).setOrigin(0.5);
     this.modeContainer.add(this.modeText);
-    this.modeHit = this.scene.add.zone(0, 0, 78, 36).setInteractive({ useHandCursor: true });
+    this.modeHit = this.scene.add.zone(0, 0, 78, 36).setScrollFactor(0).setInteractive({ useHandCursor: true });
     this.modeHit.on('pointerup', () => {
       if (typeof this.callbacks.onToggleShootingMode === 'function') {
         this.callbacks.onToggleShootingMode();
@@ -250,7 +250,7 @@ export class HUD {
       }).setOrigin(0.5);
       slot.add([bg, numTxt]);
 
-      const hit = this.scene.add.zone(0, 0, 36, 28).setInteractive({ useHandCursor: true });
+      const hit = this.scene.add.zone(0, 0, 36, 28).setScrollFactor(0).setInteractive({ useHandCursor: true });
       hit.on('pointerup', () => {
         if (typeof this.callbacks.onSelectWeapon === 'function') {
           this.callbacks.onSelectWeapon(wDef.id);
@@ -671,6 +671,34 @@ export class HUD {
       this.vignetteGfx.lineStyle(64, COLORS.blood, edgeAlpha * 0.35);
       this.vignetteGfx.strokeRect(0, 0, w, h);
     }
+  }
+
+  // Screen-space check so clicking HUD buttons or weapon quick-slots never fires a weapon.
+  isPointOverControls(sx, sy) {
+    const w = this.vpWidth || this.scene.scale.width;
+    const h = this.vpHeight || this.scene.scale.height;
+    const pad = this.compact ? 10 : 16;
+    const modeW = this.modeW || 78;
+
+    // Top-right cluster: mode badge + mute + pause
+    const trLeft = w - pad - 88 - modeW - 6;
+    if (sx >= trLeft && sx <= w && sy >= 0 && sy <= pad + 44) {
+      return true;
+    }
+
+    // Bottom-left weapon card + desktop quick-slots [1]-[5]
+    if (this.blContainer && this.slotsContainer) {
+      const cardW = this.cardW || 234;
+      const cardH = this.cardH || 62;
+      const blX = this.blContainer.x;
+      const blY = this.blContainer.y;
+      const slotsTop = this.slotsContainer.visible ? blY - 38 : blY;
+      if (sx >= blX - 4 && sx <= blX + Math.max(cardW, 214) + 4 && sy >= slotsTop && sy <= blY + cardH + 4) {
+        return true;
+      }
+    }
+
+    return false;
   }
 
   destroy() {

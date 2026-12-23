@@ -24,6 +24,7 @@ export class WaveManager {
     this.bossPending = false;
     this.bossActive = false;
     this.bossDefeated = false;
+    this.activeSummons = 0;
   }
 
   start({ mode = 'survival', mission = null, difficultyMult = 1.0 } = {}) {
@@ -37,6 +38,7 @@ export class WaveManager {
     this.bossPending = false;
     this.bossActive = false;
     this.bossDefeated = false;
+    this.activeSummons = 0;
 
     this._beginNextWave();
     return {
@@ -87,6 +89,7 @@ export class WaveManager {
     this.bossPending = isBoss;
     this.bossActive = false;
     this.bossDefeated = false;
+    this.activeSummons = 0;
     this.bossId = isBoss ? this._resolveBossId(this.wave) : null;
   }
 
@@ -207,7 +210,23 @@ export class WaveManager {
     return result;
   }
 
-  onZombieKilled() {
+  onSummonSpawned(count = 1) {
+    const safeCount =
+      typeof count === 'number' && Number.isFinite(count) && count > 0
+        ? Math.floor(count)
+        : 0;
+    this.activeSummons += safeCount;
+  }
+
+  onSummonKilled() {
+    this.activeSummons = Math.max(0, this.activeSummons - 1);
+  }
+
+  onZombieKilled(isSummon = false) {
+    if (isSummon) {
+      this.onSummonKilled();
+      return;
+    }
     this.killsInWave += 1;
   }
 
@@ -218,10 +237,12 @@ export class WaveManager {
 
   getState() {
     const remainingFromKills = Math.max(0, this.totalInWave - this.killsInWave);
-    const zombiesRemaining =
-      this.phase === 'boss'
-        ? (this.bossActive ? 1 : 0)
-        : Math.max(this.zombiesToSpawn, remainingFromKills);
+    let zombiesRemaining = 0;
+    if (this.phase === 'boss') {
+      zombiesRemaining = (this.bossActive ? 1 : 0) + this.activeSummons;
+    } else if (this.phase === 'fighting') {
+      zombiesRemaining = Math.max(this.zombiesToSpawn, remainingFromKills) + this.activeSummons;
+    }
 
     let progress = 0;
     if (this.phase === 'victory') {
@@ -239,6 +260,8 @@ export class WaveManager {
       phase: this.phase,
       zombiesToSpawn: this.zombiesToSpawn,
       zombiesRemaining,
+      activeSummons: this.activeSummons,
+      hasRemainingSummons: this.activeSummons > 0,
       totalInWave: this.totalInWave,
       intermissionSec:
         this.phase === 'intermission'

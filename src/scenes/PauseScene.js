@@ -221,8 +221,7 @@ export class PauseScene extends Phaser.Scene {
       variant: 'ghost',
       fontSize: 14,
       onClick: () => {
-        this.scene.stop('GameScene');
-        this.scene.start('SettingsScene', { returnTo: 'MainMenuScene' });
+        this._confirmFullSettings();
       }
     });
     panel.add(fullSettingsBtn);
@@ -238,13 +237,80 @@ export class PauseScene extends Phaser.Scene {
       variant: 'danger',
       fontSize: 16,
       onClick: () => {
-        this.scene.stop('GameScene');
-        this.scene.start('MainMenuScene');
+        this._exitToMenu();
       }
     });
     panel.add(menuBtn);
 
     this.content.add(panel);
+  }
+
+  _saveActiveRunOnce() {
+    const gameScene = this.scene.get('GameScene');
+    if (gameScene && typeof gameScene.commitRunProgress === 'function') {
+      gameScene.commitRunProgress();
+    }
+  }
+
+  _confirmFullSettings() {
+    playSfx(this, 'button_click');
+    const width = this.scale.width;
+    const height = this.scale.height;
+    const overlay = this.add.container(0, 0);
+
+    const blocker = this.add.rectangle(width / 2, height / 2, width, height, 0x030406, 0.78).setInteractive();
+    const mw = Math.min(360, width - 36);
+    const mh = 196;
+    const box = this.add.graphics();
+    drawPanel(box, width / 2 - mw / 2, height / 2 - mh / 2, mw, mh, COLORS.amber, 10, 0x111419, 0.98, 0.9, 2);
+    const title = this.add.text(width / 2, height / 2 - 58, 'LEAVE CURRENT RUN?', {
+      fontFamily: FONTS.display,
+      fontSize: '20px',
+      fontStyle: 'bold',
+      color: COLORS.amberHex
+    }).setOrigin(0.5);
+    const msg = this.add.text(width / 2, height / 2 - 14, 'Opening full settings ends this active run.\nYour kills and coins earned so far will be saved.', {
+      fontFamily: FONTS.body,
+      fontSize: '13px',
+      color: COLORS.boneHex,
+      align: 'center',
+      wordWrap: { width: mw - 36 }
+    }).setOrigin(0.5);
+
+    const cancelBtn = createButton(this, {
+      x: width / 2 - 78,
+      y: height / 2 + 54,
+      width: 136,
+      height: 40,
+      label: 'CANCEL',
+      variant: 'secondary',
+      fontSize: 13,
+      onClick: () => overlay.destroy(true)
+    });
+    const confirmBtn = createButton(this, {
+      x: width / 2 + 78,
+      y: height / 2 + 54,
+      width: 136,
+      height: 40,
+      label: 'END & OPEN',
+      variant: 'danger',
+      fontSize: 13,
+      onClick: () => {
+        this._saveActiveRunOnce();
+        this.scene.stop('GameScene');
+        this.scene.start('SettingsScene', { returnTo: 'MainMenuScene' });
+      }
+    });
+
+    overlay.add([blocker, box, title, msg, cancelBtn, confirmBtn]);
+    this.content.add(overlay);
+  }
+
+  _exitToMenu() {
+    playSfx(this, 'button_click');
+    this._saveActiveRunOnce();
+    this.scene.stop('GameScene');
+    this.scene.start('MainMenuScene');
   }
 
   _resumeGame() {
@@ -258,6 +324,7 @@ export class PauseScene extends Phaser.Scene {
 
   _restartGame() {
     playSfx(this, 'button_click');
+    this._saveActiveRunOnce();
     this.scene.stop('GameScene');
     const nextData = this.runData?.mode
       ? this.runData

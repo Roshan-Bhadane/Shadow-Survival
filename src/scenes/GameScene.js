@@ -8,13 +8,13 @@ import { WeaponSystem } from '../systems/WeaponSystem.js';
 import { WaveManager } from '../systems/WaveManager.js';
 import { SpawnManager } from '../systems/SpawnManager.js';
 import { BossManager } from '../systems/BossManager.js';
-import { updateZombiesAI, findAutoAimTarget } from '../systems/ZombieAISystem.js';
-import { circlesOverlap } from '../systems/CollisionSystem.js';
+import { updateZombiesAI, resolveShootingIntent } from '../systems/ZombieAISystem.js';
+import { circlesOverlap, segmentIntersectsCircle, hasLineOfSight } from '../systems/CollisionSystem.js';
 import { getPlayerBonusStats } from '../systems/UpgradeSystem.js';
 import { MapManager } from '../maps/MapManager.js';
 import { HUD } from '../ui/HUD.js';
 import { VirtualJoystick } from '../ui/VirtualJoystick.js';
-import { angleBetween, lineIntersectsRect } from '../utils/math.js';
+import { lineIntersectsRect } from '../utils/math.js';
 
 const MAX_BLOOD_DECALS = 36;
 
@@ -103,6 +103,7 @@ export class GameScene extends Phaser.Scene {
 
     // 6. Run statistics
     this.isEnded = false;
+    this.runCommitted = false;
     this.survivalSec = 0;
     this.runCoins = 0;
     this.runKills = 0;
@@ -110,6 +111,8 @@ export class GameScene extends Phaser.Scene {
     this.runScore = 0;
     this.lastWaveAnnounced = 0;
     this.mouseDown = false;
+    this._lastModeToggle = 0;
+    this._lastEmptySfxAt = 0;
     this.autoTarget = null;
     this.pickupDropCounter = 0;
 
@@ -197,15 +200,15 @@ export class GameScene extends Phaser.Scene {
       } else if (e.code === 'KeyQ') {
         this.weaponSys.cycleWeapon(1);
       } else if (e.code === 'KeyT') {
-        // Quick keyboard toggle for Manual / Auto shooting
-        const cur = this.saveManager.getSettings();
-        const next = cur.shootingMode === 'auto' ? 'manual' : 'auto';
-        this.saveManager.updateSettings({ shootingMode: next });
-        this.joystick.setFireButtonMode(next === 'auto');
-        this.audio.playSfx('button_click');
+        this._toggleShootingMode();
       }
     };
     window.addEventListener('keydown', this.onKeyDown);
+
+    this.onWindowBlur = () => {
+      this.mouseDown = false;
+    };
+    window.addEventListener('blur', this.onWindowBlur);
 
     this.onWheel = (_pointer, _objs, _dx, dy) => {
       if (this.isEnded || this.scene.isPaused('GameScene')) return;
@@ -215,32 +218,9 @@ export class GameScene extends Phaser.Scene {
 
     this.onPointerDown = (pointer) => {
       if (this.isEnded) return;
-      // Direct screen-space hit-test for top-right HUD controls (camera-scroll-safe!)
-      const pad = this.scale.width < 780 ? 10 : 16;
-      const modeW = this.scale.width < 780 ? 66 : 78;
-      const rightEdge = this.scale.width - pad;
-      if (pointer.y >= pad && pointer.y <= pad + 40) {
-        if (pointer.x >= rightEdge - 38 && pointer.x <= rightEdge) {
-          this.openPause();
-          return;
-        }
-        if (pointer.x >= rightEdge - 82 && pointer.x <= rightEdge - 44) {
-          const cur = this.saveManager.getSettings();
-          const next = !(cur.musicEnabled || cur.sfxEnabled);
-          this.saveManager.updateSettings({ musicEnabled: next, sfxEnabled: next });
-          this.audio.refreshMusicState();
-          return;
-        }
-        if (pointer.x >= rightEdge - 88 - modeW && pointer.x <= rightEdge - 88) {
-          this._toggleShootingMode();
-          return;
-        }
-      }
-      // Ignore other top-right HUD buttons (mute, pause)
-      if (pointer.y < 64 && pointer.x > this.scale.width - 230) return;
-      if (this.joystick.isShown()) {
-        if (pointer.y > this.scale.height - 170) return;
-      }
+      // Do not fire when clicking HUD controls (top-right buttons or weapon quick-slots [1]-[5])
+      if (this.hud.isPointOverControls(pointer.x, pointer.y)) return;
+      if (this.joystick.isShown() && pointer.y > this.scale.height - 170) return;
       if (pointer.leftButtonDown() || pointer.button === 0) {
         this.audio.unlock();
         this.mouseDown = true;
@@ -251,23 +231,55 @@ export class GameScene extends Phaser.Scene {
     };
     this.input.on('pointerdown', this.onPointerDown);
     this.input.on('pointerup', this.onPointerUp);
+    this.input.on('pointerupoutside', this.onPointerUp);
   }
 
   _toggleShootingMode() {
     const now = this.time.now;
     if (this._lastModeToggle && now - this._lastModeToggle < 180) return;
     this._lastModeToggle = now;
+    // Clear stale manual button state when switching modes
+    this.mouseDown = false;
     const cur = this.saveManager.getSettings();
     const next = cur.shootingMode === 'auto' ? 'manual' : 'auto';
     this.saveManager.updateSettings({ shootingMode: next });
     this.joystick.setFireButtonMode(next === 'auto');
     this.audio.playSfx('button_click');
     this.hud.showBanner(
-      next === 'auto' ? 'AUTO-SHOOT ON' : 'MANUAL AIM',
-      next === 'auto' ? 'NEAREST TARGET LOCK' : 'MOUSE / FIRE BUTTON',
+      next === 'auto' ? 'AUTO-FIRE: ON' : 'MANUAL AIM',
+      next === 'auto' ? 'HOVER ENEMY TO FIRE' : 'CLICK / HOLD TO FIRE',
       next === 'auto' ? COLORS.greenHex : COLORS.amberHex,
       1100
     );
+  }
+
+  // Safely commits in-run stats & coins exactly once (called on end-run or Pause abandon/restart)
+  commitRunProgress(victory = false) {
+    if (this.runCommitted) return null;
+    const hasActivity =
+      this.runKills > 0 ||
+      this.runCoins > 0 ||
+      this.runBossesKilled > 0 ||
+      this.runScore > 0 ||
+      this.survivalSec >= 1;
+    if (!hasActivity) {
+      this.runCommitted = true;
+      return null;
+    }
+
+    this.runCommitted = true;
+    const waveState = this.waveMgr.getState();
+    const wavesSurvived = victory ? waveState.wave : Math.max(0, waveState.wave - 1);
+
+    this.saveManager.recordRun({
+      score: this.runScore,
+      kills: this.runKills,
+      wavesSurvived,
+      bossesKilled: this.runBossesKilled,
+      survivalSec: Math.floor(this.survivalSec),
+      coinsEarned: this.runCoins
+    });
+    return this.achievementManager.evaluate();
   }
 
   openPause() {
@@ -282,7 +294,7 @@ export class GameScene extends Phaser.Scene {
     });
   }
 
-  _spawnZombie(typeId, customPos = null) {
+  _spawnZombie(typeId, customPos = null, isSummon = false) {
     const slot = this.zombies.find((z) => !z.active);
     if (!slot) return null;
     const pPos = this.player.getPosition();
@@ -290,7 +302,12 @@ export class GameScene extends Phaser.Scene {
     const wave = this.waveMgr.getState().wave;
     const hpMult = (1 + (wave - 1) * 0.14) * (this.mapDef.difficultyMult || 1);
     const speedMult = Math.min(1.45, 1 + (wave - 1) * 0.035);
-    return slot.spawn(typeId, pos.x, pos.y, hpMult, speedMult);
+    slot.spawn(typeId, pos.x, pos.y, hpMult, speedMult);
+    slot.isSummon = Boolean(isSummon);
+    if (slot.isSummon) {
+      this.waveMgr.onSummonSpawned(1);
+    }
+    return slot;
   }
 
   _spawnEnemyProjectile(opts) {
@@ -433,7 +450,7 @@ export class GameScene extends Phaser.Scene {
     this.runKills += 1;
     this.runCoins += z.rewardCoins;
     this.runScore += z.scoreValue;
-    this.waveMgr.onZombieKilled();
+    this.waveMgr.onZombieKilled(Boolean(z.isSummon));
     this.audio.playSfx('zombie_die');
     this._addBloodDecal(z.x, z.y);
     this._emitBurst(z.x, z.y, COLORS.blood, 10);
@@ -453,6 +470,14 @@ export class GameScene extends Phaser.Scene {
     this.runCoins += boss.rewardCoins;
     this.runScore += boss.scoreValue;
     this.waveMgr.onBossKilled();
+    // Cleanly resolve any remaining boss-summoned walkers so they cannot leak into next wave
+    for (const z of this.zombies) {
+      if (z.active && z.isSummon) {
+        this._emitBurst(z.x, z.y, COLORS.blood, 6);
+        this.waveMgr.onSummonKilled();
+        z.deactivate();
+      }
+    }
     this.audio.playSfx('boss_die');
     this._addBloodDecal(boss.x, boss.y);
     this._emitBurst(boss.x, boss.y, COLORS.danger, 26);
@@ -481,19 +506,22 @@ export class GameScene extends Phaser.Scene {
     const coinsBeforeBonus = this.runCoins;
     let missionBonus = 0;
     if (victory && this.mission) {
-      this.saveManager.completeMission(this.mission.id, this.mission.rewardCoins);
-      missionBonus = this.mission.rewardCoins || 0;
+      const mRes = this.saveManager.completeMission(this.mission.id, this.mission.rewardCoins);
+      missionBonus = mRes?.reward || 0;
       this.runCoins += missionBonus;
     }
 
-    this.saveManager.recordRun({
-      score: this.runScore,
-      kills: this.runKills,
-      wavesSurvived,
-      bossesKilled: this.runBossesKilled,
-      survivalSec: Math.floor(this.survivalSec),
-      coinsEarned: coinsBeforeBonus
-    });
+    if (!this.runCommitted) {
+      this.runCommitted = true;
+      this.saveManager.recordRun({
+        score: this.runScore,
+        kills: this.runKills,
+        wavesSurvived,
+        bossesKilled: this.runBossesKilled,
+        survivalSec: Math.floor(this.survivalSec),
+        coinsEarned: coinsBeforeBonus
+      });
+    }
 
     const newlyUnlocked = this.achievementManager.evaluate();
     const saveData = this.saveManager.getData();
@@ -571,51 +599,60 @@ export class GameScene extends Phaser.Scene {
       this.player.setReloading(false);
     }
 
-    // 3. Aiming (Manual mouse vs Auto-shoot closest LOS threat)
+    // 3. Aiming & Shooting Intent (cursor-targeted in AUTO; click-controlled in MANUAL)
     const settings = this.saveManager.getSettings();
-    const isAuto = settings.shootingMode === 'auto';
     const pPos = this.player.getPosition();
     const activeBoss = this.bossMgr.getActiveBoss();
     const activeStats = this.weaponSys.getActiveStats();
+    const activeAmmo = this.weaponSys.getActiveAmmo();
+    const pointer = this.input.activePointer;
+    const cursorWorldPt = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
 
-    let aimAngle = this.player.angle;
-    let wantsFire = false;
+    const intent = resolveShootingIntent({
+      shootingMode: settings.shootingMode,
+      cursorWorldPos: cursorWorldPt,
+      playerPos: pPos,
+      zombies: this.zombies,
+      boss: activeBoss,
+      maxRange: activeStats?.range || 760,
+      obstacles: this.obstacles,
+      mouseDown: this.mouseDown,
+      firePressed: this.joystick.isFirePressed(),
+      hasAmmo: activeAmmo.mag > 0,
+      isReloading: activeAmmo.reloading,
+      hoverPadding: 16
+    });
+
+    const aimAngle = intent.aimAngle;
+    this.autoTarget = intent.target;
 
     this.aimGfx.clear();
-    if (isAuto) {
-      const target = findAutoAimTarget(
-        pPos,
-        this.zombies,
-        activeBoss,
-        activeStats?.range || 760,
-        this.obstacles
-      );
-      this.autoTarget = target;
-      if (target) {
-        aimAngle = angleBetween(pPos.x, pPos.y, target.x, target.y);
-        wantsFire = true;
-        // Subtle auto-lock reticle on target
-        this.aimGfx.lineStyle(2, COLORS.green, 0.72);
-        this.aimGfx.strokeCircle(target.x, target.y, (target.isBoss ? 52 : 28));
-      }
-    } else {
-      const pointer = this.input.activePointer;
-      const worldPt = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
-      aimAngle = angleBetween(pPos.x, pPos.y, worldPt.x, worldPt.y);
-      wantsFire = this.mouseDown || this.joystick.isFirePressed();
+    if (intent.target) {
+      // Subtle lock ring strictly on the cursor-hovered target
+      this.aimGfx.lineStyle(2, COLORS.green, 0.78);
+      this.aimGfx.strokeCircle(intent.target.x, intent.target.y, (intent.target.isBoss ? 52 : 28));
     }
 
     // 4. Update Player
     this.player.update(dtSec, mx, my, aimAngle, this.obstacles, {
-      reloading: this.weaponSys.getActiveAmmo().reloading
+      reloading: activeAmmo.reloading
     });
 
-    if (wantsFire && this.weaponSys.canFire()) {
+    if (intent.canAttemptFire && this.weaponSys.canFire()) {
       this._fireActiveWeapon(aimAngle);
+    } else if (
+      intent.wantsFire &&
+      !activeAmmo.reloading &&
+      activeAmmo.mag <= 0 &&
+      this.weaponSys.fireCooldownMs <= 0 &&
+      timeMs - this._lastEmptySfxAt >= 260
+    ) {
+      this._lastEmptySfxAt = timeMs;
+      this.audio.playSfx('empty');
     }
 
     // 5. Wave manager update & enemy spawning
-    const aliveZombies = this.zombies.filter((z) => z.active).length;
+    const aliveZombies = this.zombies.filter((z) => z.active && !z.isSummon).length;
     const waveEvt = this.waveMgr.update(dtMs, aliveZombies + (activeBoss?.active ? 1 : 0));
 
     if (Array.isArray(waveEvt.spawnQueue) && waveEvt.spawnQueue.length > 0) {
@@ -626,7 +663,8 @@ export class GameScene extends Phaser.Scene {
     }
     if (waveEvt.shouldSpawnBoss && waveEvt.bossId) {
       const wave = this.waveMgr.getState().wave;
-      const boss = this.bossMgr.spawnBoss(waveEvt.bossId, this.mapData, pPos, 1 + Math.max(0, wave - 3) * 0.12, this.obstacles);
+      const bossHpScale = (1 + Math.max(0, wave - 3) * 0.12) * (this.mapDef.difficultyMult || 1);
+      const boss = this.bossMgr.spawnBoss(waveEvt.bossId, this.mapData, pPos, bossHpScale, this.obstacles);
       this.audio.playSfx('boss_roar');
       this.hud.showBanner(boss.name, boss.subtitle, boss.colorHex || COLORS.dangerHex, 2600);
     }
@@ -686,77 +724,129 @@ export class GameScene extends Phaser.Scene {
       },
       onSpawnEnemyProjectile: (opts) => this._spawnEnemyProjectile(opts),
       onSummonWalkers: (bx, by, count) => {
-        for (let i = 0; i < count; i++) {
+        const MAX_ACTIVE_SUMMONS = 6;
+        const curSummons = this.waveMgr.getState().activeSummons || 0;
+        const allowed = Math.max(0, Math.min(count, MAX_ACTIVE_SUMMONS - curSummons));
+        for (let i = 0; i < allowed; i++) {
           const a = Math.random() * Math.PI * 2;
-          this._spawnZombie('walker', { x: bx + Math.cos(a) * 66, y: by + Math.sin(a) * 66 });
+          const pt = {
+            x: Math.max(WORLD.padding + 24, Math.min(WORLD.width - WORLD.padding - 24, bx + Math.cos(a) * 66)),
+            y: Math.max(WORLD.padding + 24, Math.min(WORLD.height - WORLD.padding - 24, by + Math.sin(a) * 66))
+          };
+          this._spawnZombie('walker', pt, true);
         }
       }
     });
 
-    // 8. Update Player Bullets & Hit Detection
+    // 8. Update Player Bullets & Swept Segment-Circle Hit Detection (LOS-ordered vs walls)
     for (const b of this.playerBullets) {
       if (!b.active) continue;
       b.update(dtSec);
       if (!b.active) continue;
 
-      // Solid obstacle impact
-      if (this.obstacles.some((o) => o.blocksBullets && lineIntersectsRect(b.prevX, b.prevY, b.x, b.y, o))) {
-        this._emitBurst(b.x, b.y, COLORS.amber, 4);
-        b.deactivate();
-        continue;
-      }
+      const hitWall = this.obstacles.some(
+        (o) => o.blocksBullets && lineIntersectsRect(b.prevX, b.prevY, b.x, b.y, o)
+      );
 
-      // Check zombies
+      // Collect swept zombie hits that are unobstructed from bullet segment start
+      const candidates = [];
       for (const z of this.zombies) {
         if (!z.active || b.hasHit(z.uid)) continue;
-        if (circlesOverlap(b, z)) {
+        const seg = segmentIntersectsCircle(b.prevX, b.prevY, b.x, b.y, z.x, z.y, z.radius + b.radius);
+        if (seg.hit) {
+          const hitX = b.prevX + (b.x - b.prevX) * seg.t;
+          const hitY = b.prevY + (b.y - b.prevY) * seg.t;
+          if (!hitWall || hasLineOfSight(b.prevX, b.prevY, hitX, hitY, this.obstacles)) {
+            candidates.push({ kind: 'zombie', entity: z, t: seg.t, hitX, hitY });
+          }
+        }
+      }
+
+      const boss = this.bossMgr.getActiveBoss();
+      if (boss && boss.active && !b.hasHit(boss.uid)) {
+        const seg = segmentIntersectsCircle(b.prevX, b.prevY, b.x, b.y, boss.x, boss.y, boss.radius + b.radius);
+        if (seg.hit) {
+          const hitX = b.prevX + (b.x - b.prevX) * seg.t;
+          const hitY = b.prevY + (b.y - b.prevY) * seg.t;
+          if (!hitWall || hasLineOfSight(b.prevX, b.prevY, hitX, hitY, this.obstacles)) {
+            candidates.push({ kind: 'boss', entity: boss, t: seg.t, hitX, hitY });
+          }
+        }
+      }
+
+      if (candidates.length > 1) {
+        candidates.sort((a, c) => a.t - c.t);
+      }
+
+      for (const c of candidates) {
+        if (!b.active) break;
+        if (c.kind === 'zombie') {
+          const z = c.entity;
+          if (!z.active) continue;
           const dmgRes = z.takeDamage(b.damage, Math.cos(b.angle) * 140, Math.sin(b.angle) * 140);
-          this._emitBurst(b.x, b.y, COLORS.blood, 5);
+          this._emitBurst(c.hitX, c.hitY, COLORS.blood, 5);
           if (dmgRes.killed) {
             this._handleZombieKilled(z);
           } else {
             this.audio.playSfx('zombie_hit');
           }
           if (b.registerHit(z.uid)) break;
-        }
-      }
-
-      // Check boss
-      const boss = this.bossMgr.getActiveBoss();
-      if (b.active && boss && boss.active && !b.hasHit(boss.uid)) {
-        if (circlesOverlap(b, boss)) {
-          const dmgRes = boss.takeDamage(b.damage);
-          this._emitBurst(b.x, b.y, COLORS.blood, 6);
+        } else {
+          const bossEnt = c.entity;
+          if (!bossEnt.active) continue;
+          const dmgRes = bossEnt.takeDamage(b.damage);
+          this._emitBurst(c.hitX, c.hitY, COLORS.blood, 6);
           if (dmgRes.killed) {
-            this._handleBossKilled(boss);
+            this._handleBossKilled(bossEnt);
           } else {
             this.audio.playSfx('zombie_hit');
           }
-          b.registerHit(boss.uid);
+          if (b.registerHit(bossEnt.uid)) break;
         }
+      }
+
+      if (b.active && hitWall) {
+        this._emitBurst(b.x, b.y, COLORS.amber, 4);
+        b.deactivate();
       }
     }
 
-    // 9. Update Enemy Projectiles
+    // 9. Update Enemy Projectiles (swept segment-circle vs player, LOS-checked vs walls)
     for (const eb of this.enemyBullets) {
       if (!eb.active) continue;
       eb.update(dtSec);
       if (!eb.active) continue;
 
-      if (this.obstacles.some((o) => o.blocksBullets && lineIntersectsRect(eb.prevX, eb.prevY, eb.x, eb.y, o))) {
-        this._emitBurst(eb.x, eb.y, eb.color || COLORS.toxic, 5);
-        eb.deactivate();
-        continue;
+      const hitWall = this.obstacles.some(
+        (o) => o.blocksBullets && lineIntersectsRect(eb.prevX, eb.prevY, eb.x, eb.y, o)
+      );
+      const seg = segmentIntersectsCircle(
+        eb.prevX,
+        eb.prevY,
+        eb.x,
+        eb.y,
+        this.player.x,
+        this.player.y,
+        this.player.getRadius() + eb.radius
+      );
+      if (seg.hit) {
+        const hitX = eb.prevX + (eb.x - eb.prevX) * seg.t;
+        const hitY = eb.prevY + (eb.y - eb.prevY) * seg.t;
+        if (!hitWall || hasLineOfSight(eb.prevX, eb.prevY, hitX, hitY, this.obstacles)) {
+          eb.deactivate();
+          const res = this.player.takeDamage(eb.damage);
+          if (res.applied) {
+            this.audio.playSfx('player_hurt');
+            this.hud.flashDamage(0.45);
+            if (res.died) this._endRun(false);
+          }
+          continue;
+        }
       }
 
-      if (circlesOverlap(eb, { x: this.player.x, y: this.player.y, radius: this.player.getRadius() })) {
+      if (hitWall) {
+        this._emitBurst(eb.x, eb.y, eb.color || COLORS.toxic, 5);
         eb.deactivate();
-        const res = this.player.takeDamage(eb.damage);
-        if (res.applied) {
-          this.audio.playSfx('player_hurt');
-          this.hud.flashDamage(0.45);
-          if (res.died) this._endRun(false);
-        }
       }
     }
 
@@ -800,7 +890,7 @@ export class GameScene extends Phaser.Scene {
       coins: this.runCoins,
       kills: this.runKills,
       wave: wState.wave,
-      enemiesRemaining: wState.zombiesRemaining + (bossNow?.active ? 1 : 0),
+      enemiesRemaining: wState.zombiesRemaining,
       boss: bossNow?.active ? { name: bossNow.name, hp: bossNow.hp, maxHp: bossNow.maxHp, colorHex: bossNow.colorHex } : null,
       shootingMode: settings.shootingMode,
       muted: !(settings.musicEnabled || settings.sfxEnabled),
@@ -825,9 +915,11 @@ export class GameScene extends Phaser.Scene {
     this.scale.off('resize', this.onResize);
     this.events.off('resume', this._onResume, this);
     window.removeEventListener('keydown', this.onKeyDown);
+    window.removeEventListener('blur', this.onWindowBlur);
     this.input.off('wheel', this.onWheel);
     this.input.off('pointerdown', this.onPointerDown);
     this.input.off('pointerup', this.onPointerUp);
+    this.input.off('pointerupoutside', this.onPointerUp);
 
     this.player.destroy();
     this.bossMgr.destroy();

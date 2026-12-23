@@ -43,10 +43,23 @@ const SFX_THROTTLE_MS = {
   shotgun: 45,
   sniper: 60,
   empty: 120,
-  player_hit: 90,
-  pickup: 45,
-  coin: 40
+  player_hurt: 90,
+  pickup_health: 50,
+  pickup_ammo: 50,
+  pickup_generic: 50,
+  buy: 45,
+  zombie_growl: 450
 };
+
+export function resolveSfxKey(name) {
+  if (typeof name !== 'string' || !name) return '';
+  return SFX_ALIASES[name] || name;
+}
+
+export function getThrottleMs(name) {
+  const canonicalKey = resolveSfxKey(name);
+  return SFX_THROTTLE_MS[canonicalKey] || 0;
+}
 
 export class AudioManager {
   constructor(saveManager = null) {
@@ -393,12 +406,15 @@ export class AudioManager {
     const { sfxEnabled } = this._getSettings();
     if (!sfxEnabled) return;
 
-    const minGap = SFX_THROTTLE_MS[name] || 0;
+    const canonicalKey = resolveSfxKey(name);
+    if (!canonicalKey) return;
+
+    const minGap = getThrottleMs(canonicalKey);
     const nowMs = Date.now();
     if (minGap > 0) {
-      const last = this.lastPlayedAt.get(name) || 0;
+      const last = this.lastPlayedAt.get(canonicalKey) || 0;
       if (nowMs - last < minGap) return;
-      this.lastPlayedAt.set(name, nowMs);
+      this.lastPlayedAt.set(canonicalKey, nowMs);
     }
 
     const ctx = this._ensureContext();
@@ -407,8 +423,7 @@ export class AudioManager {
     const volume = clamp(Number.isFinite(opts.volume) ? opts.volume : 1, 0, 1.5);
     const pitch = clamp(Number.isFinite(opts.pitch) ? opts.pitch : 1, 0.5, 2.0);
 
-    const wavKey = SFX_ALIASES[name] || name;
-    const decoded = this.buffers.get(wavKey) || this.buffers.get(name);
+    const decoded = this.buffers.get(canonicalKey);
     if (decoded) {
       try {
         const src = ctx.createBufferSource();
@@ -425,7 +440,7 @@ export class AudioManager {
       }
     }
 
-    this._playSynthFallback(name, volume, pitch);
+    this._playSynthFallback(canonicalKey, volume, pitch);
   }
 
   _noiseBurst(duration, freq, q, type, volume, pitch = 1, delay = 0) {
@@ -466,8 +481,8 @@ export class AudioManager {
     osc.stop(now + duration + 0.02);
   }
 
-  _playSynthFallback(name, volume, pitch) {
-    switch (name) {
+  _playSynthFallback(canonicalKey, volume, pitch) {
+    switch (canonicalKey) {
       case 'pistol':
         this._noiseBurst(0.11, 1450, 0.9, 'bandpass', 0.45 * volume, pitch);
         this._tone('triangle', 220 * pitch, 60 * pitch, 0.09, 0.36 * volume);
@@ -495,6 +510,11 @@ export class AudioManager {
       case 'empty':
         this._tone('square', 780 * pitch, 420 * pitch, 0.035, 0.15 * volume);
         break;
+      case 'zombie_growl':
+        this._noiseBurst(0.38, 280, 1.6, 'bandpass', 0.28 * volume, pitch);
+        this._tone('sawtooth', 96 * pitch, 62 * pitch, 0.42, 0.26 * volume);
+        this._tone('triangle', 124 * pitch, 78 * pitch, 0.3, 0.16 * volume, 0.08);
+        break;
       case 'zombie_hit':
         this._noiseBurst(0.075, 620, 1.2, 'bandpass', 0.28 * volume, pitch);
         this._tone('triangle', 145 * pitch, 72 * pitch, 0.07, 0.2 * volume);
@@ -503,38 +523,50 @@ export class AudioManager {
         this._noiseBurst(0.2, 420, 1.1, 'lowpass', 0.34 * volume, pitch);
         this._tone('sawtooth', 175 * pitch, 54 * pitch, 0.24, 0.24 * volume);
         break;
-      case 'player_hit':
+      case 'player_hurt':
         this._noiseBurst(0.16, 480, 0.8, 'lowpass', 0.5 * volume, pitch);
         this._tone('sawtooth', 135 * pitch, 42 * pitch, 0.18, 0.45 * volume);
         break;
-      case 'pickup':
+      case 'pickup_health':
+        this._tone('sine', 440 * pitch, 659.25 * pitch, 0.11, 0.24 * volume, 0);
+        this._tone('sine', 659.25 * pitch, 880 * pitch, 0.16, 0.26 * volume, 0.07);
+        this._tone('triangle', 880 * pitch, 1046.5 * pitch, 0.18, 0.18 * volume, 0.13);
+        break;
+      case 'pickup_ammo':
+        this._noiseBurst(0.055, 2200, 1.8, 'bandpass', 0.24 * volume, pitch, 0);
+        this._tone('square', 360 * pitch, 540 * pitch, 0.055, 0.18 * volume, 0);
+        this._tone('square', 640 * pitch, 480 * pitch, 0.06, 0.16 * volume, 0.065);
+        break;
+      case 'pickup_generic':
         this._tone('triangle', 520 * pitch, 780 * pitch, 0.1, 0.26 * volume, 0);
         this._tone('triangle', 780 * pitch, 1040 * pitch, 0.14, 0.26 * volume, 0.08);
-        break;
-      case 'coin':
-        this._tone('sine', 980 * pitch, 1320 * pitch, 0.08, 0.2 * volume, 0);
-        this._tone('sine', 1320 * pitch, 1568 * pitch, 0.12, 0.18 * volume, 0.055);
-        break;
-      case 'wave_start':
-        this._tone('sawtooth', 110 * pitch, 165 * pitch, 0.45, 0.28 * volume, 0);
-        this._tone('triangle', 220 * pitch, 146.8 * pitch, 0.55, 0.25 * volume, 0.18);
         break;
       case 'boss_roar':
         this._noiseBurst(0.75, 310, 1.4, 'bandpass', 0.55 * volume, pitch);
         this._tone('sawtooth', 118 * pitch, 38 * pitch, 0.78, 0.52 * volume);
         break;
-      case 'button_click':
-        this._tone('triangle', 640 * pitch, 460 * pitch, 0.045, 0.16 * volume);
+      case 'boss_die':
+        this._noiseBurst(0.95, 260, 0.9, 'lowpass', 0.65 * volume, pitch, 0);
+        this._tone('sawtooth', 132 * pitch, 28 * pitch, 0.9, 0.55 * volume, 0);
+        this._tone('triangle', 82 * pitch, 30 * pitch, 0.65, 0.42 * volume, 0.22);
+        this._noiseBurst(0.45, 520, 1.1, 'bandpass', 0.34 * volume, pitch, 0.3);
         break;
-      case 'victory':
-        this._tone('triangle', 392, 523.25, 0.18, 0.26 * volume, 0);
-        this._tone('triangle', 523.25, 659.25, 0.2, 0.28 * volume, 0.15);
-        this._tone('triangle', 659.25, 783.99, 0.42, 0.3 * volume, 0.3);
+      case 'wave_clear':
+        this._tone('triangle', 392 * pitch, 523.25 * pitch, 0.18, 0.26 * volume, 0);
+        this._tone('triangle', 523.25 * pitch, 659.25 * pitch, 0.2, 0.28 * volume, 0.15);
+        this._tone('triangle', 659.25 * pitch, 783.99 * pitch, 0.42, 0.3 * volume, 0.3);
         break;
       case 'gameover':
         this._tone('sawtooth', 196, 146.83, 0.32, 0.26 * volume, 0);
         this._tone('sawtooth', 146.83, 110, 0.36, 0.26 * volume, 0.26);
         this._tone('triangle', 110, 55, 0.68, 0.3 * volume, 0.52);
+        break;
+      case 'click':
+        this._tone('triangle', 640 * pitch, 460 * pitch, 0.045, 0.16 * volume);
+        break;
+      case 'buy':
+        this._tone('sine', 980 * pitch, 1320 * pitch, 0.08, 0.2 * volume, 0);
+        this._tone('sine', 1320 * pitch, 1568 * pitch, 0.12, 0.18 * volume, 0.055);
         break;
       default:
         this._tone('triangle', 440 * pitch, 300 * pitch, 0.06, 0.14 * volume);

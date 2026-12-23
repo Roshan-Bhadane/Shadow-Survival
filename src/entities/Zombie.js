@@ -9,6 +9,7 @@ export class Zombie {
     this.uid = _nextZombieUid++;
 
     this.active = false;
+    this.isSummon = false;
     this.typeId = 'walker';
     this.x = -999;
     this.y = -999;
@@ -74,6 +75,7 @@ export class Zombie {
     const cfg = ZOMBIE_TYPES[typeId] || ZOMBIE_TYPES.walker;
 
     this.active = true;
+    this.isSummon = false;
     this.typeId = cfg.id;
     this.x = x;
     this.y = y;
@@ -244,6 +246,7 @@ export class Zombie {
 
   deactivate() {
     this.active = false;
+    this.isSummon = false;
     this.knockVx = 0;
     this.knockVy = 0;
     this.sprite.setVisible(false);
