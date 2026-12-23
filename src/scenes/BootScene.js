@@ -1,4 +1,5 @@
 import { SaveManager } from '../systems/SaveManager.js';
+import { CosmeticSaveManager } from '../systems/CosmeticSaveManager.js';
 import { AchievementManager } from '../systems/AchievementManager.js';
 import { AudioManager } from '../systems/AudioManager.js';
 
@@ -13,6 +14,12 @@ export class BootScene extends Phaser.Scene {
     if (!saveManager) {
       saveManager = new SaveManager();
       this.registry.set('saveManager', saveManager);
+    }
+
+    let cosmeticSaveManager = this.registry.get('cosmeticSaveManager');
+    if (!cosmeticSaveManager) {
+      cosmeticSaveManager = new CosmeticSaveManager();
+      this.registry.set('cosmeticSaveManager', cosmeticSaveManager);
     }
 
     let achievementManager = this.registry.get('achievementManager');

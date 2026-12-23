@@ -150,9 +150,9 @@ export class PauseScene extends Phaser.Scene {
       if (isFullscreenSupported()) {
         const fsActive = isFullscreenActive();
         panel.add(createButton(this, { x: lx, y: r3Y, width: halfW, height: 38, label: fsActive ? 'EXIT FULLSCREEN' : 'ENTER FULLSCREEN', variant: fsActive ? 'amber' : 'ghost', fontSize: 11, radius: 6, onClick: toggleFs }));
-        panel.add(createButton(this, { x: rx, y: r3Y, width: halfW, height: 38, label: 'CUSTOMIZE CONTROLS', icon: 'icon_settings', variant: 'secondary', fontSize: 11, radius: 6, onClick: () => this._confirmCustomizeControls() }));
+        panel.add(createButton(this, { x: rx, y: r3Y, width: halfW, height: 38, label: 'CUSTOMIZE LAYOUT', icon: 'icon_settings', variant: 'secondary', fontSize: 11, radius: 6, onClick: () => this._confirmCustomizeControls() }));
       } else {
-        panel.add(createButton(this, { x: 0, y: r3Y, width: innerW, height: 38, label: 'CUSTOMIZE MOBILE CONTROLS', icon: 'icon_settings', variant: 'secondary', fontSize: 12, radius: 6, onClick: () => this._confirmCustomizeControls() }));
+        panel.add(createButton(this, { x: 0, y: r3Y, width: innerW, height: 38, label: 'CUSTOMIZE LAYOUT', icon: 'icon_settings', variant: 'secondary', fontSize: 12, radius: 6, onClick: () => this._confirmCustomizeControls() }));
       }
       y += 50;
 

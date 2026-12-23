@@ -6,7 +6,7 @@ import { BUTTON_HIT_SLOP, computeTwinStickLayout } from '../utils/mobileLayout.j
 export const MOBILE_CONTROLS_STORAGE_KEY = 'shadow_survival_mobile_controls_v1';
 export const MOBILE_CONTROLS_VERSION = 1;
 
-export const CONTROL_IDS = ['moveStick', 'aimStick', 'fireIndicator', 'reloadBtn', 'swapBtn'];
+export const CONTROL_IDS = ['moveStick', 'aimStick', 'fireIndicator', 'reloadBtn', 'swapBtn', 'scopeBtn'];
 
 export const CONTROL_LIMITS = {
   size: { min: 0.65, max: 1.45, step: 0.05 },
@@ -45,6 +45,12 @@ export const CONTROL_META = {
   swapBtn: {
     label: 'SWAP BUTTON',
     shortLabel: 'SWAP',
+    kind: 'button',
+    configurableFields: ['size', 'opacity']
+  },
+  scopeBtn: {
+    label: 'SCOPE / ZOOM BUTTON',
+    shortLabel: 'SCOPE',
     kind: 'button',
     configurableFields: ['size', 'opacity']
   }
@@ -89,6 +95,12 @@ const DEFAULT_CONFIG = Object.freeze({
       opacity: 0.9
     }),
     swapBtn: Object.freeze({
+      x: null,
+      y: null,
+      size: 1.0,
+      opacity: 0.9
+    }),
+    scopeBtn: Object.freeze({
       x: null,
       y: null,
       size: 1.0,
@@ -494,6 +506,44 @@ export function resolveControlLayout(width, height, safeArea = null, cfg = null)
     isCustom: c.swapBtn.x !== null || c.swapBtn.y !== null || swapSize !== 1.0
   };
 
+  // Scope / Zoom button (ergonomically clear of sticks, badge, RLD, SWAP, and weapon card)
+  const scopeSize = c.scopeBtn.size;
+  const scopeRadius = Math.round(base.btnRadius * scopeSize);
+  const scopeDefaultX = base.isPortrait
+    ? Math.max(
+        safe.left + base.btnRadius + 10,
+        base.swapBtn.x - base.btnRadius * 2 - BUTTON_HIT_SLOP * 2 - 8
+      )
+    : Math.max(
+        base.leftOrigin.x + base.leftBaseRadius + base.btnRadius + 16,
+        base.reloadBtn.x
+      );
+  const scopeDefaultY = base.isPortrait
+    ? base.swapBtn.y
+    : Math.max(
+        safe.top + base.btnRadius + 68,
+        Math.min(
+          base.swapBtn.y + 8,
+          base.reloadBtn.y - base.btnRadius * 2 - BUTTON_HIT_SLOP * 2 - 12
+        )
+      );
+  const scopeRawX = c.scopeBtn.x !== null ? c.scopeBtn.x * w : scopeDefaultX;
+  const scopeRawY = c.scopeBtn.y !== null ? c.scopeBtn.y * h : scopeDefaultY;
+  const scopePos = clampPixelCenter(scopeRawX, scopeRawY, w, h, scopeRadius, scopeRadius, safe);
+  const scopeBtn = {
+    id: 'scopeBtn',
+    x: scopePos.x,
+    y: scopePos.y,
+    radius: scopeRadius,
+    visualRadius: scopeRadius,
+    baseRadius: scopeRadius,
+    maxRadius: scopeRadius,
+    hitRadius: scopeRadius + BUTTON_HIT_SLOP,
+    size: scopeSize,
+    opacity: c.scopeBtn.opacity,
+    isCustom: c.scopeBtn.x !== null || c.scopeBtn.y !== null || scopeSize !== 1.0
+  };
+
   const badgeBounds = {
     left: fireIndicator.x - badgeW / 2,
     right: fireIndicator.x + badgeW / 2,
@@ -518,6 +568,7 @@ export function resolveControlLayout(width, height, safeArea = null, cfg = null)
     badgeBounds,
     reloadBtn,
     swapBtn,
+    scopeBtn,
     reloadHitBounds: {
       left: reloadBtn.x - reloadBtn.hitRadius,
       right: reloadBtn.x + reloadBtn.hitRadius,
@@ -530,12 +581,19 @@ export function resolveControlLayout(width, height, safeArea = null, cfg = null)
       top: swapBtn.y - swapBtn.hitRadius,
       bottom: swapBtn.y + swapBtn.hitRadius
     },
+    scopeHitBounds: {
+      left: scopeBtn.x - scopeBtn.hitRadius,
+      right: scopeBtn.x + scopeBtn.hitRadius,
+      top: scopeBtn.y - scopeBtn.hitRadius,
+      bottom: scopeBtn.y + scopeBtn.hitRadius
+    },
     controls: {
       moveStick,
       aimStick,
       fireIndicator,
       reloadBtn,
-      swapBtn
+      swapBtn,
+      scopeBtn
     },
     moveParams: {
       sensitivity: c.moveStick.sensitivity,

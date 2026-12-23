@@ -22,6 +22,9 @@ import { getMapDataById } from '../src/maps/MapManager.js';
 import { WEAPONS } from '../src/config.js';
 import {
   BUTTON_HIT_SLOP,
+  computeArmoryLayout,
+  computeGameOverLayout,
+  computeMainMenuLayout,
   computeSettingsLayout,
   computeTwinStickLayout,
   parseSafeInsetValue,
@@ -29,6 +32,33 @@ import {
   rectsIntersect,
   shouldUseTouchControls
 } from '../src/utils/mobileLayout.js';
+import {
+  COSMETIC_CATEGORIES,
+  COSMETIC_CATALOG,
+  getCategoryItems,
+  getDefaultEquipped,
+  getDefaultOwned
+} from '../src/systems/CosmeticCatalog.js';
+import {
+  COSMETIC_SAVE_VERSION,
+  COSMETIC_STORAGE_KEY,
+  CosmeticSaveManager,
+  getDefaultCosmeticSave,
+  sanitizeCosmeticSave
+} from '../src/systems/CosmeticSaveManager.js';
+import { getAppearanceRenderSpec } from '../src/systems/SurvivorAppearanceSystem.js';
+import { ACHIEVEMENTS } from '../src/config.js';
+import {
+  CameraZoomController,
+  DEFAULT_ZOOM_LEVEL,
+  ZOOM_LEVELS,
+  clampZoom,
+  computeAllZoomTargets,
+  computeWorldMinZoom,
+  getNextZoomLevel,
+  getZoomLabel
+} from '../src/systems/CameraZoomSystem.js';
+import { WORLD } from '../src/config.js';
 import { VirtualJoystick } from '../src/ui/VirtualJoystick.js';
 import {
   CONTROL_IDS,
@@ -910,4 +940,399 @@ test('Phase 15: PWA manifest, icons, service worker, and client helpers are vali
   assert.equal(getUpdateReady(), false);
 });
 
-console.log(`\nALL ${passed} CORE, PHASE 13, 14, 14.1 & 15 REGRESSION TESTS PASSED.\n`);
+// --- Phase 16 Tests: Main Menu, Game Over, Pause Naming, Camera Zoom, Scope Button ---
+test('Phase 16: MainMenu layout keeps bottom nav clear of stats strip across all landscape viewports', () => {
+  const viewports = [
+    [760, 330],
+    [800, 360],
+    [844, 390],
+    [854, 393],
+    [915, 412],
+    [960, 432],
+    [1280, 720],
+    [390, 844]
+  ];
+  const safeSets = [
+    { top: 0, right: 0, bottom: 0, left: 0 },
+    { top: 0, right: 24, bottom: 16, left: 24 }
+  ];
+
+  for (const [w, h] of viewports) {
+    for (const safe of safeSets) {
+      const m = computeMainMenuLayout(w, h, safe);
+      const stats = toRect(m.statsStrip);
+      const nav = m.navBounds;
+      const surv = toRect(m.survivalBtn);
+      const camp = toRect(m.campaignBtn);
+      const shop = toRect(m.shopBtn);
+      const ach = toRect(m.achBtn);
+      const set = toRect(m.settingsBtn);
+
+      assert.ok(nav.bottom + 8 <= stats.top, `${w}x${h} nav bottom must clear stats strip`);
+      assert.equal(rectsIntersect(stats, shop), false, `${w}x${h} stats vs shop`);
+      assert.equal(rectsIntersect(stats, ach), false, `${w}x${h} stats vs ach`);
+      assert.equal(rectsIntersect(stats, set), false, `${w}x${h} stats vs settings`);
+      assert.equal(rectsIntersect(shop, ach), false, `${w}x${h} shop vs ach`);
+      assert.equal(rectsIntersect(ach, set), false, `${w}x${h} ach vs settings`);
+      assert.equal(rectsIntersect(surv, shop), false, `${w}x${h} survival vs shop`);
+      assert.equal(rectsIntersect(camp, set), false, `${w}x${h} campaign vs settings`);
+      if (m.fullscreenBtn) {
+        const fs = toRect(m.fullscreenBtn);
+        assert.equal(rectsIntersect(fs, surv), false, `${w}x${h} fullscreen vs survival`);
+        assert.equal(rectsIntersect(fs, camp), false, `${w}x${h} fullscreen vs campaign`);
+      }
+      assert.ok(stats.bottom <= h - safe.bottom, `${w}x${h} stats inside bottom safe area`);
+      assert.ok(stats.left >= safe.left && stats.right <= w - safe.right, `${w}x${h} stats inside X safe area`);
+    }
+  }
+});
+
+test('Phase 16: GameOver modal separates all 6 stat cards from action buttons across viewports', () => {
+  const viewports = [
+    [800, 360],
+    [844, 390],
+    [854, 393],
+    [915, 412],
+    [960, 432],
+    [1280, 720],
+    [390, 844]
+  ];
+  const combos = [
+    { hasNewBest: false, hasAwards: false, hasNextMission: false },
+    { hasNewBest: true, hasAwards: false, hasNextMission: false },
+    { hasNewBest: true, hasAwards: true, hasNextMission: false },
+    { hasNewBest: true, hasAwards: true, hasNextMission: true }
+  ];
+  const safe = { top: 0, right: 24, bottom: 16, left: 24 };
+
+  for (const [w, h] of viewports) {
+    for (const opts of combos) {
+      const go = computeGameOverLayout(w, h, safe, opts);
+      assert.ok(go.cardTop >= safe.top + 8, `${w}x${h} cardTop safe`);
+      assert.ok(go.cardBottom <= h - safe.bottom - 8, `${w}x${h} cardBottom safe`);
+      assert.ok(go.cardLeft >= safe.left, `${w}x${h} cardLeft safe`);
+      assert.ok(go.cardRight <= w - safe.right, `${w}x${h} cardRight safe`);
+      assert.equal(go.statCells.length, 6);
+
+      const retry = toRect(go.retryBtn);
+      const menu = toRect(go.mainMenuBtn);
+      const statRects = go.statCells.map(toRect);
+      const blocked = [retry, menu];
+      if (go.nextBtn) blocked.push(toRect(go.nextBtn));
+      if (go.awardsRect) blocked.push(toRect(go.awardsRect));
+      if (go.armoryBtn) blocked.push(toRect(go.armoryBtn));
+
+      for (let i = 0; i < statRects.length; i++) {
+        const sr = statRects[i];
+        for (let j = i + 1; j < statRects.length; j++) {
+          assert.equal(rectsIntersect(sr, statRects[j]), false, `${w}x${h} stat ${i} vs ${j}`);
+        }
+        for (const b of blocked) {
+          assert.equal(rectsIntersect(sr, b), false, `${w}x${h} stat ${i} overlaps action/award`);
+        }
+      }
+      assert.equal(rectsIntersect(retry, menu), false, `${w}x${h} retry vs menu`);
+      if (go.awardsRect && go.nextBtn) {
+        assert.equal(rectsIntersect(toRect(go.awardsRect), toRect(go.nextBtn)), false, `${w}x${h} awards vs next`);
+      }
+      if (go.nextBtn) {
+        assert.equal(rectsIntersect(toRect(go.nextBtn), retry), false, `${w}x${h} next vs retry`);
+      }
+    }
+  }
+});
+
+test('Phase 16: PauseScene and SettingsScene standardize CUSTOMIZE LAYOUT naming', () => {
+  const pauseSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'src', 'scenes', 'PauseScene.js'), 'utf8');
+  const settingsSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'src', 'scenes', 'SettingsScene.js'), 'utf8');
+  assert.match(pauseSrc, /CUSTOMIZE LAYOUT/);
+  assert.doesNotMatch(pauseSrc, /CUSTOMIZE CONTROLS/);
+  assert.doesNotMatch(pauseSrc, /CUSTOMIZE MOBILE CONTROLS/);
+  assert.match(settingsSrc, /CUSTOMIZE LAYOUT/);
+});
+
+test('Phase 16: CameraZoomSystem cycles 1x-4x-1x, zooms OUT monotonically, and prevents void', () => {
+  assert.deepEqual(ZOOM_LEVELS, [1, 2, 3, 4]);
+  assert.equal(DEFAULT_ZOOM_LEVEL, 1);
+  assert.equal(getZoomLabel(1), '1x');
+  assert.equal(getZoomLabel(4), '4x');
+  assert.equal(getZoomLabel(99), '1x');
+  assert.equal(getNextZoomLevel(1), 2);
+  assert.equal(getNextZoomLevel(2), 3);
+  assert.equal(getNextZoomLevel(3), 4);
+  assert.equal(getNextZoomLevel(4), 1);
+
+  for (const [w, h] of [[800, 360], [844, 390], [915, 412], [960, 432], [1280, 720]]) {
+    const minZ = computeWorldMinZoom(w, h, WORLD.width, WORLD.height);
+    const t = computeAllZoomTargets(w, h, WORLD.width, WORLD.height);
+    assert.equal(t[1], 1.0);
+    assert.ok(t[1] >= t[2] && t[2] >= t[3] && t[3] >= t[4], `${w}x${h} monotonic zoom out`);
+    assert.ok(t[4] >= minZ - 0.0001, `${w}x${h} no empty void past world bounds`);
+    assert.ok(w / t[4] <= WORLD.width + 1 && h / t[4] <= WORLD.height + 1, `${w}x${h} view fits world`);
+    assert.equal(clampZoom(0.1, w, h, WORLD.width, WORLD.height), minZ);
+    assert.equal(clampZoom(2.5, w, h, WORLD.width, WORLD.height), 1.0);
+  }
+
+  // Rapid taps cancel prior transition and land cleanly on final target zoom
+  const ctrl = new CameraZoomController({ vpW: 844, vpH: 390, worldW: WORLD.width, worldH: WORLD.height, durationMs: 200 });
+  assert.equal(ctrl.level, 1);
+  assert.equal(ctrl.currentZoom, 1.0);
+  assert.equal(ctrl.cycleLevel(), 2);
+  ctrl.update(50);
+  assert.ok(ctrl.currentZoom < 1.0 && ctrl.currentZoom > 0.78);
+  assert.equal(ctrl.cycleLevel(), 3);
+  assert.equal(ctrl.cycleLevel(), 4);
+  ctrl.update(250);
+  assert.equal(ctrl.level, 4);
+  assert.equal(ctrl.currentZoom, 0.50);
+  assert.equal(ctrl.animating, false);
+  assert.equal(ctrl.cycleLevel(), 1);
+  ctrl.update(250);
+  assert.equal(ctrl.currentZoom, 1.0);
+
+  // Viewport resize clamps safely
+  ctrl.setLevel(4, true);
+  assert.equal(ctrl.currentZoom, 0.50);
+  ctrl.setViewport(1280, 720, WORLD.width, WORLD.height);
+  assert.ok(ctrl.currentZoom >= 1280 / WORLD.width - 0.001);
+
+  // Reset restores 1x instantly
+  ctrl.reset();
+  assert.equal(ctrl.level, 1);
+  assert.equal(ctrl.currentZoom, 1.0);
+});
+
+test('Phase 16: Scope button integrates cleanly, stays non-overlapping, and preserves 5-control saves', () => {
+  assert.ok(CONTROL_IDS.includes('scopeBtn'));
+
+  // Legacy 5-control save must preserve every custom field and default scopeBtn
+  const legacy5 = {
+    version: 1,
+    controls: {
+      moveStick: { x: 0.16, y: 0.76, size: 1.2, opacity: 0.75, sensitivity: 1.3, deadZone: 0.18, maxResponse: 0.9 },
+      aimStick: { x: 0.84, y: 0.76, size: 1.15, opacity: 0.8, sensitivity: 1.25, deadZone: 0.15, fireThreshold: 0.68 },
+      fireIndicator: { x: 0.84, y: 0.55, size: 1.0, opacity: 0.85 },
+      reloadBtn: { x: 0.68, y: 0.65, size: 1.1, opacity: 0.7 },
+      swapBtn: { x: 0.82, y: 0.35, size: 0.95, opacity: 0.8 }
+    }
+  };
+  const migrated = sanitizeMobileControls(legacy5);
+  assert.equal(migrated.controls.moveStick.x, 0.16);
+  assert.equal(migrated.controls.moveStick.size, 1.2);
+  assert.equal(migrated.controls.aimStick.fireThreshold, 0.68);
+  assert.equal(migrated.controls.reloadBtn.opacity, 0.7);
+  assert.equal(migrated.controls.scopeBtn.x, null);
+  assert.equal(migrated.controls.scopeBtn.size, 1.0);
+  assert.equal(migrated.controls.scopeBtn.opacity, 0.9);
+
+  // Default scope button hit bounds clear of all neighboring controls on target viewports
+  for (const [w, h] of [[800, 360], [844, 390], [915, 412], [360, 800], [390, 844]]) {
+    const res = resolveControlLayout(w, h, { top: 0, right: 0, bottom: 0, left: 0 }, null);
+    assert.equal(rectsIntersect(res.scopeHitBounds, res.swapHitBounds), false, `${w}x${h} scope vs swap`);
+    assert.equal(rectsIntersect(res.scopeHitBounds, res.reloadHitBounds), false, `${w}x${h} scope vs reload`);
+    assert.equal(rectsIntersect(res.scopeHitBounds, res.badgeBounds), false, `${w}x${h} scope vs badge`);
+    assert.equal(rectsIntersect(res.scopeHitBounds, res.weaponCardBlockedBounds), false, `${w}x${h} scope vs card`);
+  }
+
+  // Scope queue consumes exactly once & resetAll clears scopeQueued without resetting zoomLevel
+  const mockCtx = {
+    _destroyed: false,
+    _btnTimers: { reload: null, swap: null, scope: { remove() {} } },
+    _btnPointerIds: new Set([3]),
+    reloadQueued: false,
+    switchQueued: false,
+    scopeQueued: true,
+    zoomLevel: 3,
+    controller: makeTwinStick(),
+    reloadBtn: null,
+    swapBtn: null,
+    scopeBtn: { draw() {}, container: { scene: true, setScale() {} } },
+    leftBaseGfx: null,
+    rightBaseGfx: null,
+    _clearTimers: VirtualJoystickProto._clearTimers
+  };
+  assert.equal(VirtualJoystickProto.consumeScopeToggle.call(mockCtx), true);
+  assert.equal(VirtualJoystickProto.consumeScopeToggle.call(mockCtx), false);
+  mockCtx.scopeQueued = true;
+  VirtualJoystickProto.resetAll.call(mockCtx);
+  assert.equal(mockCtx.scopeQueued, false);
+  assert.equal(mockCtx.zoomLevel, 3);
+});
+
+// --- Phase 17 Tests: Armory Landscape Redesign & Survivor Customization ---
+test('Phase 17: computeArmoryLayout renders non-overlapping 2-col landscape Armory with all 5 weapons & 3 survivor upgrades', () => {
+  const safeSets = [
+    { top: 0, right: 0, bottom: 0, left: 0 },
+    { top: 0, right: 24, bottom: 16, left: 24 }
+  ];
+  for (const [w, h] of [[760, 330], [800, 360], [844, 390], [854, 393], [915, 412], [960, 432]]) {
+    for (const safe of safeSets) {
+      const a = computeArmoryLayout(w, h, safe);
+      assert.equal(a.mode, 'landscape-split', `${w}x${h} mode`);
+      assert.equal(rectsIntersect(a.leftCol, a.rightCol), false, `${w}x${h} leftCol vs rightCol`);
+      assert.ok(a.weaponList.bottom <= a.survivorPanel.top, `${w}x${h} weaponList above survivorPanel`);
+      assert.equal(a.weaponList.rows.length, 5, `${w}x${h} 5 weapon rows`);
+      assert.equal(a.survivorPanel.rows.length, 3, `${w}x${h} 3 survivor upgrade rows`);
+      assert.ok(a.showcasePanel.bottom <= a.upgradesPanel.top, `${w}x${h} showcase above upgradesPanel`);
+      assert.equal(a.upgradeCards.length, 5, `${w}x${h} 5 weapon upgrade cards`);
+      assert.ok(a.header.survivorNavBtn, `${w}x${h} header survivor nav button`);
+
+      for (let i = 0; i < a.upgradeCards.length; i++) {
+        const c = a.upgradeCards[i];
+        assert.ok(c.right <= a.upgradesPanel.right + 1, `${w}x${h} upgradeCard ${i} right`);
+        assert.ok(c.bottom <= a.upgradesPanel.bottom + 1, `${w}x${h} upgradeCard ${i} bottom`);
+        for (let j = i + 1; j < a.upgradeCards.length; j++) {
+          assert.equal(rectsIntersect(c, a.upgradeCards[j]), false, `${w}x${h} upgradeCard ${i} vs ${j}`);
+        }
+      }
+      assert.ok(a.survivorPanel.bottom <= h - safe.bottom + 1, `${w}x${h} survivorPanel inside bottom safe area`);
+      assert.ok(a.upgradesPanel.bottom <= h - safe.bottom + 1, `${w}x${h} upgradesPanel inside bottom safe area`);
+    }
+  }
+  assert.equal(computeArmoryLayout(1280, 720, null).mode, 'desktop');
+  assert.equal(computeArmoryLayout(390, 844, null).mode, 'portrait');
+});
+
+test('Phase 17: MainMenu survivorBtn fits cleanly with zero overlap across viewports', () => {
+  for (const [w, h] of [[760, 330], [800, 360], [844, 390], [854, 393], [915, 412], [960, 432], [1280, 720], [390, 844]]) {
+    const m = computeMainMenuLayout(w, h, { top: 0, right: 24, bottom: 16, left: 24 });
+    assert.ok(m.survivorBtn, `${w}x${h} has survivorBtn`);
+    const surv = toRect(m.survivorBtn);
+    const shop = toRect(m.shopBtn);
+    const ach = toRect(m.achBtn);
+    const set = toRect(m.settingsBtn);
+    const stats = toRect(m.statsStrip);
+    assert.equal(rectsIntersect(surv, shop), false, `${w}x${h} survivor vs shop`);
+    assert.equal(rectsIntersect(surv, ach), false, `${w}x${h} survivor vs ach`);
+    assert.equal(rectsIntersect(surv, set), false, `${w}x${h} survivor vs settings`);
+    assert.equal(rectsIntersect(surv, stats), false, `${w}x${h} survivor vs stats`);
+    assert.ok(m.navBounds.bottom + 8 <= stats.top, `${w}x${h} navBounds clear stats`);
+  }
+});
+
+test('Phase 17: CosmeticCatalog contains valid cosmetic-only items and real achievement refs', () => {
+  assert.deepEqual(COSMETIC_CATEGORIES, ['characters', 'outfits', 'headgear', 'accessories']);
+  const achIds = new Set(ACHIEVEMENTS.map((a) => a.id));
+  const defaults = getDefaultEquipped();
+  const defOwned = getDefaultOwned();
+
+  let total = 0;
+  for (const cat of COSMETIC_CATEGORIES) {
+    const items = getCategoryItems(cat);
+    assert.ok(items.length >= 4, `${cat} has >= 4 items`);
+    assert.ok(defOwned[cat].includes(defaults[cat]), `${cat} default is owned`);
+    total += items.length;
+    for (const item of items) {
+      assert.equal(item.category, cat);
+      for (const forbidden of ['damage', 'health', 'armor', 'speed', 'fireRate', 'reload']) {
+        assert.equal(forbidden in item, false, `${item.id} must be cosmetic-only (no ${forbidden})`);
+      }
+      if (item.unlock?.achievementId) {
+        assert.ok(achIds.has(item.unlock.achievementId), `${item.id} achievement exists`);
+      }
+    }
+  }
+  assert.equal(total, 19);
+  assert.ok(COSMETIC_CATALOG.characters.length === 4);
+});
+
+test('Phase 17: CosmeticSaveManager handles purchase, double-buy guard, equip, achievements, persistence & corruption', () => {
+  // Corrupted / invalid recovery
+  assert.deepEqual(sanitizeCosmeticSave(null), getDefaultCosmeticSave());
+  assert.deepEqual(sanitizeCosmeticSave([]), getDefaultCosmeticSave());
+  assert.deepEqual(sanitizeCosmeticSave({ version: 99, owned: {}, equipped: {} }), getDefaultCosmeticSave());
+
+  const tampered = sanitizeCosmeticSave({
+    version: COSMETIC_SAVE_VERSION,
+    owned: { characters: ['fake_id'] },
+    equipped: { characters: 'operative', outfits: 'spec_ops', headgear: 'bad', accessories: 'none' }
+  });
+  assert.deepEqual(tampered.owned.characters, ['default']);
+  assert.equal(tampered.equipped.characters, 'default');
+  assert.equal(tampered.equipped.outfits, 'standard_olive');
+  assert.equal(tampered.equipped.headgear, 'default_helmet');
+
+  // Corrupt JSON in storage recovers safely
+  const cosStore = new MemoryStorage({ [COSMETIC_STORAGE_KEY]: '{{bad' });
+  const smStore = new MemoryStorage();
+  const sm = new SaveManager('ss_phase17_save', smStore);
+  sm.addCoins(250); // total 370 (120 default + 250)
+  sm.unlockWeapon('shotgun'); // 150 left
+  const cm = new CosmeticSaveManager(COSMETIC_STORAGE_KEY, cosStore);
+
+  // Locked item cannot be equipped or bought when insufficient coins
+  assert.equal(cm.equipItem('characters', 'scout', sm).ok, false);
+  assert.equal(cm.getItemState('characters', 'scout', sm.getData()), 'locked');
+  assert.equal(cm.purchaseItem('characters', 'scout', sm).ok, false); // costs 260, only 150 left
+  assert.equal(sm.getData().coins, 150);
+
+  // Valid purchase deducts coins ONCE via SaveManager and prevents double purchase
+  const buy = cm.purchaseItem('outfits', 'urban_slate', sm); // costs 120
+  assert.equal(buy.ok, true);
+  assert.equal(sm.getData().coins, 30);
+  assert.equal(cm.purchaseItem('outfits', 'urban_slate', sm).ok, false);
+  assert.equal(sm.getData().coins, 30);
+
+  // Equip owned item costs zero coins
+  const eq = cm.equipItem('outfits', 'urban_slate', sm);
+  assert.equal(eq.ok, true);
+  assert.equal(sm.getData().coins, 30);
+  assert.equal(cm.getEquippedAppearance().outfits, 'urban_slate');
+
+  // Achievement-based unlock equips FREE without spending coins
+  sm.unlockAchievement('zombie_hunter');
+  assert.equal(cm.getItemState('characters', 'operative', sm.getData()), 'owned');
+  assert.equal(cm.equipItem('characters', 'operative', sm).ok, true);
+  assert.equal(sm.getData().coins, 30);
+
+  // Persistence survives reload & leaves SaveManager weapons/coins intact
+  const cmReload = new CosmeticSaveManager(COSMETIC_STORAGE_KEY, cosStore);
+  assert.equal(cmReload.getEquippedAppearance().outfits, 'urban_slate');
+  assert.equal(cmReload.getEquippedAppearance().characters, 'operative');
+  assert.equal(sm.isWeaponUnlocked('shotgun'), true);
+
+  // Reset cosmetics leaves coins & weapons intact
+  cmReload.resetCosmetics();
+  assert.equal(cmReload.getEquippedAppearance().outfits, 'standard_olive');
+  assert.equal(sm.getData().coins, 30);
+  assert.equal(sm.isWeaponUnlocked('shotgun'), true);
+});
+
+test('Phase 17: Appearance spec & source integration checks (Armory no truncation, shared top-down preview)', () => {
+  // Every catalog item resolves cleanly in getAppearanceRenderSpec
+  for (const ch of getCategoryItems('characters')) {
+    for (const ofItem of getCategoryItems('outfits')) {
+      const spec = getAppearanceRenderSpec({
+        characters: ch.id,
+        outfits: ofItem.id,
+        headgear: 'nvg_visor',
+        accessories: 'hazard_tank'
+      });
+      assert.equal(typeof spec.baseTint, 'number');
+      assert.equal(spec.headgear.style, 'nvg_visor');
+      assert.equal(spec.accessory.style, 'hazard_tank');
+    }
+  }
+  // Safe fallback on missing/invalid input
+  const defSpec = getAppearanceRenderSpec(null);
+  assert.equal(defSpec.baseTint, 0xffffff);
+
+  // Verify ShopScene has zero .slice(0, 5) weapon truncation & links to SurvivorCustomizationScene
+  const shopSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'src', 'scenes', 'ShopScene.js'), 'utf8');
+  assert.doesNotMatch(shopSrc, /shortName\.slice\(0,\s*5\)/);
+  assert.match(shopSrc, /SurvivorCustomizationScene/);
+
+  // Verify SurvivorCustomizationScene uses same player_sheet / registerEntityAnimations / createCosmeticLayers
+  const custSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'src', 'scenes', 'SurvivorCustomizationScene.js'), 'utf8');
+  assert.match(custSrc, /registerEntityAnimations/);
+  assert.match(custSrc, /createCosmeticLayers/);
+  assert.match(custSrc, /player_sheet/);
+
+  // Verify Player.js wires cosmetic layers without altering default collision radius
+  const playerSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'src', 'entities', 'Player.js'), 'utf8');
+  assert.match(playerSrc, /createCosmeticLayers/);
+  assert.match(playerSrc, /setAppearance/);
+  assert.match(playerSrc, /this\.radius = options\.radius \?\? 18/);
+});
+
+console.log(`\nALL ${passed} CORE, PHASE 13, 14, 14.1, 15, 16 & 17 REGRESSION TESTS PASSED.\n`);

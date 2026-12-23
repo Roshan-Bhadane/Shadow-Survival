@@ -43,7 +43,7 @@ const FIELD_META = {
 };
 
 // Hit-test order (smaller/floating items take priority over large stick bases)
-const HIT_PRIORITY = ['fireIndicator', 'reloadBtn', 'swapBtn', 'aimStick', 'moveStick'];
+const HIT_PRIORITY = ['fireIndicator', 'scopeBtn', 'reloadBtn', 'swapBtn', 'aimStick', 'moveStick'];
 
 function roundToStep(value, step, min, max) {
   const clamped = Math.max(min, Math.min(max, value));
@@ -562,6 +562,50 @@ export class ControlCustomizerScene extends Phaser.Scene {
 
       view.labelTop.setText('SWAP').setPosition(0, -1).setColor(COLORS.amberHex).setFontSize(Math.max(9, Math.round(11 * c.size)));
       view.labelSub.setText('');
+    }
+
+    // 6. Scope / Zoom Button
+    {
+      const c = controls.scopeBtn;
+      const view = this.controlViews.scopeBtn;
+      const g = view.gfx;
+      g.clear();
+      view.container.setPosition(c.x, c.y);
+      view.container.setAlpha(c.opacity);
+
+      const r = c.radius;
+      g.fillStyle(0x16202b, 0.86);
+      g.fillCircle(0, 0, r);
+      g.lineStyle(2, COLORS.cyan, 0.88);
+      g.strokeCircle(0, 0, r);
+
+      // Tactical scope reticle glyph matching VirtualJoystick
+      const icY = -Math.round(r * 0.2);
+      const lensR = Math.max(5.5, r * 0.27);
+      const tickIn = lensR - 1.5;
+      const tickOut = lensR + Math.max(2.5, r * 0.12);
+
+      g.lineStyle(1.6, COLORS.bone, 0.9);
+      g.strokeCircle(0, icY, lensR);
+      g.beginPath();
+      g.moveTo(0, icY - tickOut); g.lineTo(0, icY - tickIn);
+      g.moveTo(0, icY + tickIn); g.lineTo(0, icY + tickOut);
+      g.moveTo(-tickOut, icY); g.lineTo(-tickIn, icY);
+      g.moveTo(tickIn, icY); g.lineTo(tickOut, icY);
+      g.strokePath();
+      g.fillStyle(COLORS.cyan, 0.95);
+      g.fillCircle(0, icY, Math.max(1.4, r * 0.065));
+
+      view.labelTop
+        .setText('1x')
+        .setPosition(0, Math.round(r * 0.44))
+        .setColor(COLORS.boneHex)
+        .setFontSize(Math.max(9, Math.round(11 * c.size)));
+      view.labelSub
+        .setText('SCOPE')
+        .setPosition(0, Math.round(r + 13))
+        .setColor(COLORS.cyanHex)
+        .setFontSize(Math.max(8, Math.round(9 * c.size)));
     }
   }
 

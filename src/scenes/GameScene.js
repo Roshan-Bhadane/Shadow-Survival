@@ -11,6 +11,7 @@ import { BossManager } from '../systems/BossManager.js';
 import { updateZombiesAI, resolveShootingIntent } from '../systems/ZombieAISystem.js';
 import { circlesOverlap, segmentIntersectsCircle, hasLineOfSight } from '../systems/CollisionSystem.js';
 import { getPlayerBonusStats } from '../systems/UpgradeSystem.js';
+import { CameraZoomController } from '../systems/CameraZoomSystem.js';
 import { MapManager } from '../maps/MapManager.js';
 import { HUD } from '../ui/HUD.js';
 import { VirtualJoystick } from '../ui/VirtualJoystick.js';
@@ -50,18 +51,28 @@ export class GameScene extends Phaser.Scene {
     this.mapData = this.mapManager.load(this.mapDef.id);
     this.obstacles = this.mapManager.getObstacles();
 
-    // 2. Camera bounds
+    // 2. Camera bounds & tactical zoom controller
     this.cameras.main.setBounds(0, 0, WORLD.width, WORLD.height);
     this.cameras.main.setBackgroundColor(COLORS.bgVoid);
+    this.zoomCtrl = new CameraZoomController({
+      vpW: this.scale.width,
+      vpH: this.scale.height,
+      worldW: WORLD.width,
+      worldH: WORLD.height
+    });
+    this.cameras.main.setZoom(1);
 
     // 3. Player with saved upgrades
     const bonuses = getPlayerBonusStats(saveData.playerUpgrades);
+    const cosmeticManager = this.registry.get('cosmeticSaveManager');
+    const equippedAppearance = cosmeticManager?.getEquippedAppearance?.() || null;
     const spawn = this.mapManager.getPlayerSpawn();
     this.player = new Player(this, spawn.x, spawn.y, {
       maxHealth: bonuses.maxHealth,
       moveSpeedBonus: bonuses.moveSpeedMult - 1,
       baseSpeed: 250,
-      radius: 18
+      radius: 18,
+      appearance: equippedAppearance
     });
     this.cameras.main.startFollow(this.player.sprite, true, 0.14, 0.14);
 
@@ -137,6 +148,30 @@ export class GameScene extends Phaser.Scene {
       isBlockedPoint: (x, y) => this.hud.isPointOverControls(x, y)
     });
     this.joystick.setFireButtonMode(settings.shootingMode === 'auto');
+    this.joystick.setZoomLevel?.(1);
+
+    // Dedicated screen-space UI camera so HUD & mobile controls never shrink on zoom-out
+    this.uiCamera = this.cameras.add(0, 0, this.scale.width, this.scale.height)
+      .setScroll(0, 0)
+      .setZoom(1)
+      .setName('uiCamera');
+    this._uiRoots = new Set([this.hud.vignetteGfx, this.hud.root, this.joystick.root]);
+    this.cameras.main.ignore([this.hud.vignetteGfx, this.hud.root, this.joystick.root]);
+    this._syncUiCameraFilter = () => {
+      if (!this.uiCamera) return;
+      const uiId = this.uiCamera.id;
+      const list = this.children.list;
+      for (let i = 0; i < list.length; i++) {
+        const child = list[i];
+        if (this._uiRoots.has(child)) {
+          child.cameraFilter &= ~uiId;
+        } else {
+          child.cameraFilter |= uiId;
+        }
+      }
+    };
+    this._syncUiCameraFilter();
+    this.events.on('prerender', this._syncUiCameraFilter);
 
     // Wave 1 banner
     this.lastWaveAnnounced = 1;
@@ -152,6 +187,13 @@ export class GameScene extends Phaser.Scene {
 
     // 9. Resize & clean shutdown
     this.onResize = (gameSize) => {
+      if (this.uiCamera) {
+        this.uiCamera.setSize(gameSize.width, gameSize.height);
+      }
+      if (this.zoomCtrl) {
+        this.zoomCtrl.setViewport(gameSize.width, gameSize.height, WORLD.width, WORLD.height);
+        this.cameras.main.setZoom(this.zoomCtrl.currentZoom);
+      }
       this.hud.resize(gameSize.width, gameSize.height);
       this.joystick.resize(gameSize.width, gameSize.height);
       this.joystick.resetAll();
@@ -184,6 +226,15 @@ export class GameScene extends Phaser.Scene {
     if (this.joystick && typeof this.joystick.applyControlsConfig === 'function') {
       this.joystick.applyControlsConfig(cfg);
       this.joystick.resetAll();
+    }
+  }
+
+  applyAppearance(appearance = null) {
+    if (!this.player || typeof this.player.setAppearance !== 'function') return;
+    const resolved =
+      appearance || this.registry.get('cosmeticSaveManager')?.getEquippedAppearance?.() || null;
+    if (resolved) {
+      this.player.setAppearance(resolved);
     }
   }
 
@@ -256,6 +307,13 @@ export class GameScene extends Phaser.Scene {
     this.input.on('pointerdown', this.onPointerDown);
     this.input.on('pointerup', this.onPointerUp);
     this.input.on('pointerupoutside', this.onPointerUp);
+  }
+
+  _cycleCameraZoom() {
+    if (!this.zoomCtrl || this.isEnded) return;
+    const nextLevel = this.zoomCtrl.cycleLevel(false);
+    this.joystick?.setZoomLevel?.(nextLevel);
+    this.audio.playSfx('button_click');
   }
 
   _toggleShootingMode() {
@@ -619,6 +677,15 @@ export class GameScene extends Phaser.Scene {
       this.weaponSys.cycleWeapon(1);
       this.audio.playSfx('button_click');
     }
+    if (typeof this.joystick.consumeScopeToggle === 'function' && this.joystick.consumeScopeToggle()) {
+      this._cycleCameraZoom();
+    }
+    if (this.zoomCtrl) {
+      const nextZoom = this.zoomCtrl.update(dtMs);
+      if (Math.abs(this.cameras.main.zoom - nextZoom) > 0.0001) {
+        this.cameras.main.setZoom(nextZoom);
+      }
+    }
 
     // 2. Weapon timers
     const wTick = this.weaponSys.update(dtMs);
@@ -957,6 +1024,15 @@ export class GameScene extends Phaser.Scene {
   _cleanup() {
     this.scale.off('resize', this.onResize);
     this.events.off('resume', this._onResume, this);
+    if (this._syncUiCameraFilter) {
+      this.events.off('prerender', this._syncUiCameraFilter);
+      this._syncUiCameraFilter = null;
+    }
+    if (this.uiCamera && this.cameras) {
+      this.cameras.remove(this.uiCamera, true);
+      this.uiCamera = null;
+    }
+    this._uiRoots = null;
     window.removeEventListener('keydown', this.onKeyDown);
     window.removeEventListener('blur', this.onWindowBlur);
     this.input.off('wheel', this.onWheel);

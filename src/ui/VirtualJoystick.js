@@ -26,7 +26,7 @@ function roundHalf(val) {
  * Dark-horror responsive multi-touch Twin Virtual Joysticks:
  *  - Bottom-left: MOVE stick with smooth dead-zone rescaling.
  *  - Bottom-right: AIM / FIRE stick (inner zone = aim only, outer crimson ring = aim + fire).
- *  - Compact action buttons: RLD (reload) and SWAP (cycle weapon) clear of the right stick.
+ *  - Compact action buttons: RLD (reload), SWAP (cycle weapon), and SCOPE (1x-4x zoom) clear of the right stick.
  * Automatically stays hidden on desktop mouse viewports (>= 760px wide, non-coarse pointer).
  */
 export class VirtualJoystick {
@@ -45,8 +45,10 @@ export class VirtualJoystick {
 
     this.reloadQueued = false;
     this.switchQueued = false;
+    this.scopeQueued = false;
+    this.zoomLevel = 1;
     this._btnPointerIds = new Set();
-    this._btnTimers = { reload: null, swap: null };
+    this._btnTimers = { reload: null, swap: null, scope: null };
 
     this.vpWidth = scene.scale?.width ?? 1280;
     this.vpHeight = scene.scale?.height ?? 720;
@@ -124,10 +126,11 @@ export class VirtualJoystick {
     this.badgeContainer.add([this.rightBadgeBg, this.rightBadgeTxt]);
     this.root.add(this.badgeContainer);
 
-    // Action buttons (RLD & SWAP)
+    // Action buttons (RLD, SWAP & SCOPE)
     this.reloadBtn = this._makeActionButton('RLD', 'icon_reload', 28, 0x1b2029, COLORS.amber);
     this.swapBtn = this._makeActionButton('SWAP', 'icon_restart', 28, 0x1b2029, COLORS.cyan);
-    this.root.add([this.reloadBtn.container, this.swapBtn.container]);
+    this.scopeBtn = this._makeScopeButton(28);
+    this.root.add([this.reloadBtn.container, this.swapBtn.container, this.scopeBtn.container]);
 
     this._bindEvents();
     this.resize(this.vpWidth, this.vpHeight);
@@ -168,6 +171,82 @@ export class VirtualJoystick {
     };
 
     const btn = { container, gfx, iconObj, txt, radius, draw, pos: { x: 0, y: 0 } };
+    draw(false);
+    return btn;
+  }
+
+  _makeScopeButton(radius = 28) {
+    const container = this.scene.add.container(0, 0);
+    const gfx = this.scene.add.graphics();
+    container.add(gfx);
+
+    const txt = this.scene.add.text(0, Math.round(radius * 0.44), `${this.zoomLevel || 1}x`, {
+      fontFamily: FONTS.display,
+      fontSize: '11px',
+      fontStyle: 'bold',
+      color: COLORS.boneHex,
+      letterSpacing: 0.6
+    }).setOrigin(0.5);
+    container.add(txt);
+
+    const draw = (pressed = false) => {
+      const r = btn.radius;
+      const lvl = this.zoomLevel || 1;
+      const isZoomed = lvl > 1;
+      const activeBorder = isZoomed ? COLORS.amber : COLORS.cyan;
+      const activeFill = isZoomed ? 0x2f2108 : 0x16202b;
+      const reticleColor = isZoomed ? COLORS.gold : COLORS.bone;
+
+      gfx.clear();
+
+      // Active glow halo when zoomed out
+      if (isZoomed) {
+        gfx.fillStyle(COLORS.amber, pressed ? 0.34 : 0.22);
+        gfx.fillCircle(0, 0, r + 5);
+      }
+
+      gfx.fillStyle(0x000000, 0.44);
+      gfx.fillCircle(0, 2, r + 2);
+      gfx.fillStyle(pressed ? activeBorder : activeFill, pressed ? 0.9 : isZoomed ? 0.88 : 0.78);
+      gfx.fillCircle(0, 0, r);
+      gfx.lineStyle(
+        pressed ? 2.6 : isZoomed ? 2.3 : 1.8,
+        pressed ? 0xffffff : activeBorder,
+        pressed ? 0.96 : isZoomed ? 0.95 : 0.82
+      );
+      gfx.strokeCircle(0, 0, r);
+
+      // Extra inner highlight ring when zoomed out so state reads clearly even at low opacity
+      if (isZoomed) {
+        gfx.lineStyle(1.1, COLORS.gold, pressed ? 0.85 : 0.58);
+        gfx.strokeCircle(0, 0, Math.max(4, r - 3.5));
+      }
+
+      // Drawn tactical scope / reticle icon
+      const icY = -Math.round(r * 0.2);
+      const lensR = Math.max(5.5, r * 0.27);
+      const tickIn = lensR - 1.5;
+      const tickOut = lensR + Math.max(2.5, r * 0.12);
+
+      gfx.lineStyle(1.6, pressed ? 0xffffff : reticleColor, pressed ? 1 : isZoomed ? 0.96 : 0.86);
+      gfx.strokeCircle(0, icY, lensR);
+      gfx.beginPath();
+      gfx.moveTo(0, icY - tickOut); gfx.lineTo(0, icY - tickIn);
+      gfx.moveTo(0, icY + tickIn); gfx.lineTo(0, icY + tickOut);
+      gfx.moveTo(-tickOut, icY); gfx.lineTo(-tickIn, icY);
+      gfx.moveTo(tickIn, icY); gfx.lineTo(tickOut, icY);
+      gfx.strokePath();
+
+      gfx.fillStyle(pressed ? 0xffffff : isZoomed ? COLORS.amber : COLORS.cyan, 0.95);
+      gfx.fillCircle(0, icY, Math.max(1.4, r * 0.065));
+
+      txt.setText(`${lvl}x`);
+      txt.setY(Math.round(r * 0.44));
+      txt.setFontSize(`${Math.max(9, Math.round(r * 0.38))}px`);
+      txt.setColor(pressed ? '#ffffff' : isZoomed ? COLORS.goldHex : COLORS.boneHex);
+    };
+
+    const btn = { container, gfx, iconObj: null, txt, radius, draw, pos: { x: 0, y: 0 } };
     draw(false);
     return btn;
   }
@@ -389,7 +468,7 @@ export class VirtualJoystick {
   }
 
   _clearTimers() {
-    for (const key of ['reload', 'swap']) {
+    for (const key of ['reload', 'swap', 'scope']) {
       if (this._btnTimers[key]) {
         this._btnTimers[key].remove(false);
         this._btnTimers[key] = null;
@@ -422,6 +501,12 @@ export class VirtualJoystick {
         this._btnPointerIds.add(pointer.id);
         this.switchQueued = true;
         this._flashActionButton('swap', this.swapBtn);
+        return;
+      }
+      if (this._hitBtn(this.scopeBtn, px, py, BUTTON_HIT_SLOP)) {
+        this._btnPointerIds.add(pointer.id);
+        this.scopeQueued = true;
+        this._flashActionButton('scope', this.scopeBtn);
         return;
       }
 
@@ -513,9 +598,10 @@ export class VirtualJoystick {
     this._btnPointerIds.clear();
     this.reloadQueued = false;
     this.switchQueued = false;
+    this.scopeQueued = false;
     this.controller.resetAll();
     if (!this._destroyed) {
-      for (const btn of [this.reloadBtn, this.swapBtn]) {
+      for (const btn of [this.reloadBtn, this.swapBtn, this.scopeBtn]) {
         if (btn?.draw && btn?.container?.scene) {
           btn.draw(false);
           btn.container.setScale(1);
@@ -600,9 +686,10 @@ export class VirtualJoystick {
     this.badgeContainer.setScale(controls.fireIndicator.size);
     this.badgeContainer.setAlpha(controls.fireIndicator.opacity);
 
-    // Shared / customized RLD & SWAP geometry (opacity affects visuals only, never hit area)
+    // Shared / customized RLD, SWAP & SCOPE geometry (opacity affects visuals only, never hit area)
     this._updateButtonVisual(this.reloadBtn, controls.reloadBtn.radius);
     this._updateButtonVisual(this.swapBtn, controls.swapBtn.radius);
+    this._updateButtonVisual(this.scopeBtn, controls.scopeBtn.radius);
 
     this.reloadBtn.pos = { x: controls.reloadBtn.x, y: controls.reloadBtn.y };
     this.reloadBtn.container.setPosition(controls.reloadBtn.x, controls.reloadBtn.y);
@@ -611,6 +698,10 @@ export class VirtualJoystick {
     this.swapBtn.pos = { x: controls.swapBtn.x, y: controls.swapBtn.y };
     this.swapBtn.container.setPosition(controls.swapBtn.x, controls.swapBtn.y);
     this.swapBtn.container.setAlpha(controls.swapBtn.opacity);
+
+    this.scopeBtn.pos = { x: controls.scopeBtn.x, y: controls.scopeBtn.y };
+    this.scopeBtn.container.setPosition(controls.scopeBtn.x, controls.scopeBtn.y);
+    this.scopeBtn.container.setAlpha(controls.scopeBtn.opacity);
 
     this.setVisible(shouldShow);
     this._drawLeftStick(true);
@@ -622,6 +713,7 @@ export class VirtualJoystick {
 
     if (this._hitBtn(this.reloadBtn, x, y, BUTTON_HIT_SLOP)) return true;
     if (this._hitBtn(this.swapBtn, x, y, BUTTON_HIT_SLOP)) return true;
+    if (this._hitBtn(this.scopeBtn, x, y, BUTTON_HIT_SLOP)) return true;
 
     const dl = Math.hypot(x - this.controller.leftOrigin.x, y - this.controller.leftOrigin.y);
     if (dl <= this.leftBaseRadius + 18) return true;
@@ -663,6 +755,24 @@ export class VirtualJoystick {
   consumeSwitchWeapon() {
     if (this.switchQueued) {
       this.switchQueued = false;
+      return true;
+    }
+    return false;
+  }
+
+  setZoomLevel(level) {
+    const parsed = Math.round(Number(level));
+    const next = Number.isFinite(parsed) ? Math.max(1, Math.min(4, parsed)) : 1;
+    if (next === this.zoomLevel) return;
+    this.zoomLevel = next;
+    if (!this._destroyed && this.scopeBtn?.draw && this.scopeBtn?.container?.scene) {
+      this.scopeBtn.draw(false);
+    }
+  }
+
+  consumeScopeToggle() {
+    if (this.scopeQueued) {
+      this.scopeQueued = false;
       return true;
     }
     return false;

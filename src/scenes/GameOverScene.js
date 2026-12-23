@@ -4,9 +4,9 @@ import {
   drawHorrorBackdrop,
   drawPanel,
   formatNumber,
-  formatTime,
-  isCompactViewport
+  formatTime
 } from '../ui/MenuUI.js';
+import { computeGameOverLayout, readSafeAreaInsets } from '../utils/mobileLayout.js';
 
 export class GameOverScene extends Phaser.Scene {
   constructor() {
@@ -68,7 +68,7 @@ export class GameOverScene extends Phaser.Scene {
 
     const width = this.scale.width;
     const height = this.scale.height;
-    const compact = isCompactViewport(width, height);
+    const safeArea = readSafeAreaInsets();
     const s = this.summary;
     const victory = Boolean(s.victory);
     const accent = victory ? COLORS.green : COLORS.blood;
@@ -78,6 +78,15 @@ export class GameOverScene extends Phaser.Scene {
       ? (s.newAchievements || s.newlyUnlocked)
       : [];
     const isNewBest = Boolean(s.isNewBest || s.isNewRecord);
+    const hasAwards = newlyUnlocked.length > 0;
+
+    const layout = computeGameOverLayout(width, height, safeArea, {
+      hasNewBest: isNewBest,
+      hasAwards,
+      hasNextMission: Boolean(nextMission)
+    });
+    const isLandscape = layout.mode === 'short-landscape';
+    const compact = layout.mode === 'portrait';
 
     this.backdrop = drawHorrorBackdrop(this, width, height, {
       accentColor: accent,
@@ -86,64 +95,61 @@ export class GameOverScene extends Phaser.Scene {
 
     this.content = this.add.container(0, 0);
 
-    const cardW = Math.min(width - 28, compact ? 360 : 540);
-    const hasAwards = newlyUnlocked.length > 0;
-    const cardH = Math.min(height - 32, compact ? (hasAwards ? 580 : 510) : (hasAwards ? 560 : 480));
-    const panel = this.add.container(width / 2, height / 2);
+    const panel = this.add.container(layout.cardCenterX, layout.cardCenterY);
 
     const bg = this.add.graphics();
-    drawPanel(bg, -cardW / 2, -cardH / 2, cardW, cardH, accent, 12, 0x111419, 0.96, 0.9, 2);
+    drawPanel(bg, -layout.cardW / 2, -layout.cardH / 2, layout.cardW, layout.cardH, accent, 12, 0x111419, 0.96, 0.9, 2);
     panel.add(bg);
 
-    let y = -cardH / 2 + (compact ? 22 : 28);
-
-    // Header
+    // Header (left-aligned with inline top-right badge in short-landscape; centered otherwise)
     const heading = victory ? 'MISSION COMPLETE' : 'YOU DIED';
-    const title = this.add.text(0, y, heading, {
+    const headerLeftAligned = layout.badgeInline && layout.badgeRect;
+    const headerX = headerLeftAligned ? -layout.innerW / 2 : 0;
+    const headerOriginX = headerLeftAligned ? 0 : 0.5;
+
+    const title = this.add.text(headerX, layout.titleY, heading, {
       fontFamily: FONTS.display,
-      fontSize: compact ? '30px' : '42px',
+      fontSize: `${layout.titleFontSize}px`,
       fontStyle: 'bold',
       color: accentHex,
-      letterSpacing: compact ? 2.5 : 4,
+      letterSpacing: isLandscape ? 2 : compact ? 2.5 : 4,
       stroke: '#06070a',
-      strokeThickness: 4
-    }).setOrigin(0.5, 0);
+      strokeThickness: isLandscape ? 3 : 4
+    }).setOrigin(headerOriginX, 0);
     panel.add(title);
-    y += title.height + 6;
 
     const subtitleText = s.mission?.title
       ? `${s.mission.title}${victory ? ' — SECTOR SECURED' : ' — DEPLOYMENT FAILED'}`
       : victory
         ? 'OUTBREAK CONTAINED'
         : 'THE HORDE OVERWHELMED YOU';
-    const subtitle = this.add.text(0, y, subtitleText, {
+    const subtitle = this.add.text(headerX, layout.subtitleY, subtitleText, {
       fontFamily: FONTS.body,
-      fontSize: compact ? '11px' : '12px',
+      fontSize: `${layout.subtitleFontSize}px`,
       fontStyle: 'bold',
       color: '#ced4da',
-      align: 'center',
-      wordWrap: { width: cardW - 36 },
+      align: headerLeftAligned ? 'left' : 'center',
+      wordWrap: { width: layout.subtitleMaxW },
       letterSpacing: 1
-    }).setOrigin(0.5, 0);
+    }).setOrigin(headerOriginX, 0);
     panel.add(subtitle);
-    y += subtitle.height + (isNewBest ? 10 : 16);
 
-    if (isNewBest) {
+    if (isNewBest && layout.badgeRect) {
+      const br = layout.badgeRect;
       const badgeGfx = this.add.graphics();
-      drawPanel(badgeGfx, -88, y, 176, 26, COLORS.gold, 13, 0x332707, 0.96, 0.9, 1.5);
+      drawPanel(badgeGfx, br.x, br.y, br.w, br.h, COLORS.gold, br.h / 2, 0x332707, 0.96, 0.9, 1.5);
       panel.add(badgeGfx);
-      const badgeTxt = this.add.text(0, y + 13, '★ NEW BEST RECORD ★', {
+      const badgeTxt = this.add.text(br.x + br.w / 2, br.y + br.h / 2, layout.badgeInline ? '★ NEW BEST ★' : '★ NEW BEST RECORD ★', {
         fontFamily: FONTS.display,
-        fontSize: '12px',
+        fontSize: layout.badgeInline ? '11px' : '12px',
         fontStyle: 'bold',
         color: COLORS.goldHex,
         letterSpacing: 1
       }).setOrigin(0.5);
       panel.add(badgeTxt);
-      y += 38;
     }
 
-    // Stat grid (3 cols on desktop, 2 cols on compact mobile)
+    // Stat grid (3x2 on short-landscape & desktop, 2x3 on portrait)
     const stats = [
       { label: 'SURVIVAL TIME', value: formatTime(s.survivalSec ?? 0), color: COLORS.cyanHex },
       { label: 'WAVES', value: String(s.wavesSurvived ?? s.wave ?? 0), color: COLORS.amberHex },
@@ -153,35 +159,26 @@ export class GameOverScene extends Phaser.Scene {
       { label: 'SCORE', value: formatNumber(s.score ?? 0), color: COLORS.boneHex }
     ];
 
-    const cols = compact ? 2 : 3;
-    const rows = Math.ceil(stats.length / cols);
-    const gridPad = compact ? 18 : 26;
-    const cellGap = 10;
-    const innerW = cardW - gridPad * 2;
-    const cellW = Math.floor((innerW - cellGap * (cols - 1)) / cols);
-    const cellH = compact ? 58 : 66;
-
     stats.forEach((st, i) => {
-      const col = i % cols;
-      const row = Math.floor(i / cols);
-      const cx = -innerW / 2 + col * (cellW + cellGap);
-      const cy = y + row * (cellH + cellGap);
-
+      const cell = layout.statCells[i];
       const cellGfx = this.add.graphics();
-      drawPanel(cellGfx, cx, cy, cellW, cellH, 0x3b4048, 8, 0x0b0e13, 0.9, 0.65, 1);
+      drawPanel(cellGfx, cell.x, cell.y, cell.w, cell.h, 0x3b4048, isLandscape ? 7 : 8, 0x0b0e13, 0.92, 0.72, 1.2);
       panel.add(cellGfx);
 
-      const lbl = this.add.text(cx + cellW / 2, cy + 16, st.label, {
+      const lblY = cell.y + (isLandscape || cell.h < 50 ? Math.round(cell.h * 0.3) : 16);
+      const valY = cell.y + (isLandscape || cell.h < 50 ? Math.round(cell.h * 0.68) : (compact ? 38 : 42));
+
+      const lbl = this.add.text(cell.x + cell.w / 2, lblY, st.label, {
         fontFamily: FONTS.body,
-        fontSize: compact ? '9px' : '10px',
+        fontSize: `${layout.statLabelFontSize}px`,
         fontStyle: 'bold',
         color: '#adb5bd',
-        letterSpacing: 0.7
+        letterSpacing: isLandscape ? 0.5 : 0.7
       }).setOrigin(0.5);
 
-      const val = this.add.text(cx + cellW / 2, cy + (compact ? 38 : 42), st.value, {
+      const val = this.add.text(cell.x + cell.w / 2, valY, st.value, {
         fontFamily: FONTS.display,
-        fontSize: compact ? '20px' : '24px',
+        fontSize: `${layout.statValueFontSize}px`,
         fontStyle: 'bold',
         color: st.color
       }).setOrigin(0.5);
@@ -189,129 +186,97 @@ export class GameOverScene extends Phaser.Scene {
       panel.add([lbl, val]);
     });
 
-    y += rows * (cellH + cellGap) + 8;
-
     // Newly unlocked achievements
-    if (hasAwards) {
-      const awH = 56;
+    if (hasAwards && layout.awardsRect) {
+      const aw = layout.awardsRect;
       const awGfx = this.add.graphics();
-      drawPanel(awGfx, -innerW / 2, y, innerW, awH, COLORS.gold, 8, 0x211b09, 0.9, 0.8, 1.5);
+      drawPanel(awGfx, aw.x, aw.y, aw.w, aw.h, COLORS.gold, 8, 0x211b09, 0.9, 0.8, 1.5);
       panel.add(awGfx);
 
-      const awTitle = this.add.text(0, y + 15, `AWARDS UNLOCKED (${newlyUnlocked.length})`, {
+      const awCompact = aw.h <= 42;
+      const awTitle = this.add.text(0, aw.y + (awCompact ? 11 : 15), `AWARDS UNLOCKED (${newlyUnlocked.length})`, {
         fontFamily: FONTS.display,
-        fontSize: '12px',
+        fontSize: awCompact ? '10px' : '12px',
         fontStyle: 'bold',
         color: COLORS.goldHex,
         letterSpacing: 1
       }).setOrigin(0.5);
 
       const names = newlyUnlocked.map((a) => (typeof a === 'string' ? a : a.title)).slice(0, 3).join('  •  ');
-      const awBody = this.add.text(0, y + 36, names + (newlyUnlocked.length > 3 ? ` +${newlyUnlocked.length - 3}` : ''), {
+      const awBody = this.add.text(0, aw.y + (awCompact ? 25 : 36), names + (newlyUnlocked.length > 3 ? ` +${newlyUnlocked.length - 3}` : ''), {
         fontFamily: FONTS.body,
-        fontSize: '11px',
+        fontSize: aw.h <= 36 ? '9px' : awCompact ? '10px' : '11px',
         fontStyle: 'bold',
         color: COLORS.boneHex,
         align: 'center',
-        wordWrap: { width: innerW - 24 }
+        wordWrap: { width: aw.w - 20 }
       }).setOrigin(0.5);
       panel.add([awTitle, awBody]);
-      y += awH + 14;
-    } else {
-      y += 6;
     }
 
-    // Buttons at bottom of panel
-    const btnBottomY = cardH / 2 - (compact ? 32 : 34);
-    const btnH = compact ? 44 : 46;
-    const btnGap = 10;
-
-    if (nextMission) {
-      const rowW = innerW;
-      const halfW = Math.floor((rowW - btnGap) / 2);
-
-      const nextBtn = createButton(this, {
-        x: 0,
-        y: btnBottomY - btnH - btnGap,
-        width: rowW,
-        height: btnH,
-        label: `NEXT: ${nextMission.title}`,
-        icon: 'icon_play',
-        variant: 'success',
-        fontSize: compact ? 14 : 16,
-        onClick: () => this.scene.start('GameScene', { mode: 'campaign', mission: nextMission })
-      });
-
-      const retryBtn = createButton(this, {
-        x: -halfW / 2 - btnGap / 2,
-        y: btnBottomY,
-        width: halfW,
-        height: btnH,
-        label: 'REPLAY',
-        icon: 'icon_restart',
-        variant: 'secondary',
-        fontSize: 15,
-        onClick: () => this._retry()
-      });
-
-      const menuBtn = createButton(this, {
-        x: halfW / 2 + btnGap / 2,
-        y: btnBottomY,
-        width: halfW,
-        height: btnH,
-        label: 'MAIN MENU',
-        icon: 'icon_home',
-        variant: 'ghost',
-        fontSize: 15,
-        onClick: () => this.scene.start('MainMenuScene')
-      });
-
-      panel.add([nextBtn, retryBtn, menuBtn]);
-    } else {
-      const halfW = Math.floor((innerW - btnGap) / 2);
-
-      const retryBtn = createButton(this, {
-        x: -halfW / 2 - btnGap / 2,
-        y: btnBottomY,
-        width: halfW,
-        height: btnH,
-        label: 'RETRY',
-        icon: 'icon_restart',
-        variant: 'primary',
-        fontSize: 17,
-        onClick: () => this._retry()
-      });
-
-      const menuBtn = createButton(this, {
-        x: halfW / 2 + btnGap / 2,
-        y: btnBottomY,
-        width: halfW,
-        height: btnH,
-        label: 'MAIN MENU',
-        icon: 'icon_home',
-        variant: 'secondary',
-        fontSize: 16,
-        onClick: () => this.scene.start('MainMenuScene')
-      });
-
-      panel.add([retryBtn, menuBtn]);
-    }
-
-    // Subtle bonus Armory link above buttons if space permits
-    if (y < btnBottomY - (nextMission ? btnH * 2 + btnGap + 30 : btnH + 28)) {
+    // Optional Armory button only when layout verifies ample vertical clearance
+    if (layout.armoryBtn) {
+      const ab = layout.armoryBtn;
       const shopBtn = createButton(this, {
-        x: 0,
-        y: btnBottomY - (nextMission ? btnH * 2 + btnGap * 2 + 2 : btnH + btnGap + 2),
-        width: innerW,
-        height: 36,
+        x: ab.x + ab.w / 2,
+        y: ab.y + ab.h / 2,
+        width: ab.w,
+        height: ab.h,
         label: 'VISIT ARMORY / UPGRADES',
         icon: 'icon_shop',
         variant: 'amber',
-        fontSize: 13,
+        fontSize: isLandscape ? 12 : 13,
         onClick: () => this.scene.start('ShopScene')
       });
       panel.add(shopBtn);
     }
+
+    // Next mission button (campaign victory only)
+    if (nextMission && layout.nextBtn) {
+      const nb = layout.nextBtn;
+      const nextBtn = createButton(this, {
+        x: nb.x + nb.w / 2,
+        y: nb.y + nb.h / 2,
+        width: nb.w,
+        height: nb.h,
+        label: `NEXT: ${nextMission.title}`,
+        icon: 'icon_play',
+        variant: 'success',
+        fontSize: isLandscape ? 13 : compact ? 14 : 16,
+        onClick: () => this.scene.start('GameScene', { mode: 'campaign', mission: nextMission })
+      });
+      panel.add(nextBtn);
+    }
+
+    // Primary action row: RETRY / REPLAY + MAIN MENU
+    const rb = layout.retryBtn;
+    const mb = layout.mainMenuBtn;
+
+    const retryBtn = createButton(this, {
+      x: rb.x + rb.w / 2,
+      y: rb.y + rb.h / 2,
+      width: rb.w,
+      height: rb.h,
+      label: nextMission ? 'REPLAY' : 'RETRY',
+      icon: 'icon_restart',
+      variant: nextMission ? 'secondary' : 'primary',
+      fontSize: nextMission ? (isLandscape ? 13 : 15) : (isLandscape ? 15 : 17),
+      onClick: () => this._retry()
+    });
+
+    const menuBtn = createButton(this, {
+      x: mb.x + mb.w / 2,
+      y: mb.y + mb.h / 2,
+      width: mb.w,
+      height: mb.h,
+      label: 'MAIN MENU',
+      icon: 'icon_home',
+      variant: nextMission ? 'ghost' : 'secondary',
+      fontSize: isLandscape ? 13 : nextMission ? 15 : 16,
+      onClick: () => this.scene.start('MainMenuScene')
+    });
+
+    panel.add([retryBtn, menuBtn]);
 
     this.content.add(panel);
 

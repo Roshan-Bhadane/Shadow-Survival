@@ -12,6 +12,7 @@ import { ShopScene } from './scenes/ShopScene.js';
 import { SettingsScene } from './scenes/SettingsScene.js';
 import { AchievementsScene } from './scenes/AchievementsScene.js';
 import { ControlCustomizerScene } from './scenes/ControlCustomizerScene.js';
+import { SurvivorCustomizationScene } from './scenes/SurvivorCustomizationScene.js';
 import { installOrientationGuard } from './utils/mobileViewport.js';
 import { registerServiceWorker } from './utils/pwa.js';
 
@@ -44,7 +45,8 @@ const config = {
     ShopScene,
     SettingsScene,
     AchievementsScene,
-    ControlCustomizerScene
+    ControlCustomizerScene,
+    SurvivorCustomizationScene
   ]
 };
 

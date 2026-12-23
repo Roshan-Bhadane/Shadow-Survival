@@ -1,6 +1,7 @@
 import { WORLD, ZOMBIE_TYPES, BOSS_TYPES, PICKUPS } from '../config.js';
 import { clamp } from '../utils/math.js';
 import { resolveCircleObstacles, clampToWorld } from '../systems/CollisionSystem.js';
+import { createCosmeticLayers, getAppearanceRenderSpec } from '../systems/SurvivorAppearanceSystem.js';
 
 /**
  * Safely registers all player, zombie, and boss sprite sheet animations once per scene.
@@ -106,15 +107,54 @@ export class Player {
 
     // Player sprite
     const texKey = scene.textures.exists('player_sheet') ? 'player_sheet' : '__DEFAULT';
+    this.spriteScale = options.scale ?? 0.78;
+    const registryCosmetics = scene.registry?.get?.('cosmeticSaveManager');
+    const initialAppearance =
+      options.appearance ??
+      (registryCosmetics && typeof registryCosmetics.getEquippedAppearance === 'function'
+        ? registryCosmetics.getEquippedAppearance()
+        : null);
+    this.appearanceSpec = getAppearanceRenderSpec(initialAppearance);
+    this.baseTint = this.appearanceSpec.baseTint ?? 0xffffff;
+
+    this.cosmeticLayers = createCosmeticLayers(scene, initialAppearance, 22, this.spriteScale);
+    this.cosmeticBackGfx = this.cosmeticLayers.backGfx;
+    this.cosmeticTopGfx = this.cosmeticLayers.topGfx;
+    this.cosmeticBackGfx?.setPosition(x, y);
+    this.cosmeticBackGfx?.setRotation(this.angle);
+    this.cosmeticTopGfx?.setPosition(x, y);
+    this.cosmeticTopGfx?.setRotation(this.angle);
+
     this.sprite = scene.add.sprite(x, y, texKey, 0);
     this.sprite.setOrigin(0.5, 0.5);
-    this.sprite.setScale(options.scale ?? 0.78);
+    this.sprite.setScale(this.spriteScale);
     this.sprite.setDepth(22);
+    this._applyBaseTint();
 
     this.shieldGraphics = scene.add.graphics();
     this.shieldGraphics.setDepth(23);
 
     this._playAnim('player_idle');
+  }
+
+  _applyBaseTint() {
+    if (!this.sprite) return;
+    if (this.baseTint !== 0xffffff) {
+      this.sprite.setTint(this.baseTint);
+    } else {
+      this.sprite.clearTint();
+    }
+  }
+
+  setAppearance(appearance) {
+    this.appearanceSpec = getAppearanceRenderSpec(appearance);
+    this.baseTint = this.appearanceSpec.baseTint ?? 0xffffff;
+    if (this.cosmeticLayers && typeof this.cosmeticLayers.redraw === 'function') {
+      this.cosmeticLayers.redraw(this.appearanceSpec.equipped, this.spriteScale);
+    }
+    if (this.hitFlashTimerMs <= 0 && this.buffs.damage <= 0) {
+      this._applyBaseTint();
+    }
   }
 
   _playAnim(key) {
@@ -187,6 +227,10 @@ export class Player {
     // Update sprite transform
     this.sprite.setPosition(this.x, this.y);
     this.sprite.setRotation(this.angle);
+    this.cosmeticBackGfx?.setPosition(this.x, this.y);
+    this.cosmeticBackGfx?.setRotation(this.angle);
+    this.cosmeticTopGfx?.setPosition(this.x, this.y);
+    this.cosmeticTopGfx?.setRotation(this.angle);
     this.shadow.setPosition(this.x + 2, this.y + 6);
 
     // Priority animation state machine
@@ -207,9 +251,9 @@ export class Player {
       this.sprite.setTint(0xff6b6b);
     } else if (this.buffs.damage > 0) {
       const pulse = 0.5 + 0.5 * Math.sin(this.animTime * 10);
-      this.sprite.setTint(pulse > 0.5 ? 0xffd8d8 : 0xffffff);
+      this.sprite.setTint(pulse > 0.5 ? 0xffd8d8 : this.baseTint);
     } else {
-      this.sprite.clearTint();
+      this._applyBaseTint();
     }
 
     this._renderBuffEffects(dt, isMoving);
@@ -386,8 +430,12 @@ export class Player {
     this.buffs.speed = 0;
     this.buffs.shield = 0;
     this.hasteTrail.length = 0;
-    this.sprite.clearTint();
+    this._applyBaseTint();
     this.sprite.setPosition(x, y);
+    this.cosmeticBackGfx?.setPosition(x, y);
+    this.cosmeticBackGfx?.setRotation(this.angle);
+    this.cosmeticTopGfx?.setPosition(x, y);
+    this.cosmeticTopGfx?.setRotation(this.angle);
     this.shadow.setPosition(x + 2, y + 6);
     this._playAnim('player_idle');
     this.setVisible(true);
@@ -395,6 +443,8 @@ export class Player {
 
   setVisible(visible) {
     this.sprite.setVisible(visible);
+    this.cosmeticBackGfx?.setVisible(visible);
+    this.cosmeticTopGfx?.setVisible(visible);
     this.shadow.setVisible(visible);
     this.hasteGraphics.setVisible(visible);
     this.auraGraphics.setVisible(visible);
@@ -403,6 +453,8 @@ export class Player {
 
   destroy() {
     this.sprite?.destroy();
+    this.cosmeticBackGfx?.destroy();
+    this.cosmeticTopGfx?.destroy();
     this.shadow?.destroy();
     this.hasteGraphics?.destroy();
     this.auraGraphics?.destroy();
