@@ -1,7 +1,7 @@
 # SHADOW SURVIVAL — PROJECT STATUS
 
-**Status:** Phase 13 Stabilization Complete (~88% verified completion)  
-**Folder:** `C:\Users\ROSHAN\OneDrive\Desktop\game dev\SHADOW SURVIVAL`  
+**Status:** Phase 13 Stabilization Complete (~88% verified completion)
+**Folder:** `[Local project root]`
 **Tagline:** THE DEAD ARE COMING. HOW LONG WILL YOU SURVIVE?
 
 ## Completed Phases

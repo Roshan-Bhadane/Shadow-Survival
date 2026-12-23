@@ -133,7 +133,9 @@ export class GameScene extends Phaser.Scene {
       }
     });
 
-    this.joystick = new VirtualJoystick(this);
+    this.joystick = new VirtualJoystick(this, {
+      isBlockedPoint: (x, y) => this.hud.isPointOverControls(x, y)
+    });
     this.joystick.setFireButtonMode(settings.shootingMode === 'auto');
 
     // Wave 1 banner
@@ -152,6 +154,8 @@ export class GameScene extends Phaser.Scene {
     this.onResize = (gameSize) => {
       this.hud.resize(gameSize.width, gameSize.height);
       this.joystick.resize(gameSize.width, gameSize.height);
+      this.joystick.resetAll();
+      this.mouseDown = false;
     };
     this.scale.on('resize', this.onResize);
     this.events.once('shutdown', this._cleanup, this);
@@ -207,6 +211,7 @@ export class GameScene extends Phaser.Scene {
 
     this.onWindowBlur = () => {
       this.mouseDown = false;
+      this.joystick.resetAll();
     };
     window.addEventListener('blur', this.onWindowBlur);
 
@@ -218,9 +223,10 @@ export class GameScene extends Phaser.Scene {
 
     this.onPointerDown = (pointer) => {
       if (this.isEnded) return;
+      // On mobile twin-stick viewports, aiming & firing belong exclusively to the right joystick
+      if (this.joystick.isShown()) return;
       // Do not fire when clicking HUD controls (top-right buttons or weapon quick-slots [1]-[5])
       if (this.hud.isPointOverControls(pointer.x, pointer.y)) return;
-      if (this.joystick.isShown() && pointer.y > this.scale.height - 170) return;
       if (pointer.leftButtonDown() || pointer.button === 0) {
         this.audio.unlock();
         this.mouseDown = true;
@@ -285,6 +291,7 @@ export class GameScene extends Phaser.Scene {
   openPause() {
     if (this.isEnded || this.scene.isPaused('GameScene')) return;
     this.mouseDown = false;
+    this.joystick.resetAll();
     this.audio.playSfx('button_click');
     this.scene.pause('GameScene');
     this.scene.launch('PauseScene', {
@@ -494,6 +501,7 @@ export class GameScene extends Phaser.Scene {
     if (this.isEnded) return;
     this.isEnded = true;
     this.mouseDown = false;
+    this.joystick.resetAll();
 
     const waveState = this.waveMgr.getState();
     const wavesSurvived = victory ? waveState.wave : Math.max(0, waveState.wave - 1);
@@ -591,6 +599,7 @@ export class GameScene extends Phaser.Scene {
     }
     if (this.joystick.consumeSwitchWeapon()) {
       this.weaponSys.cycleWeapon(1);
+      this.audio.playSfx('button_click');
     }
 
     // 2. Weapon timers
@@ -599,7 +608,9 @@ export class GameScene extends Phaser.Scene {
       this.player.setReloading(false);
     }
 
-    // 3. Aiming & Shooting Intent (cursor-targeted in AUTO; click-controlled in MANUAL)
+    // 3. Aiming & Shooting Intent
+    //    - Mobile twin-stick: right joystick inner zone aims only, outer zone aims + fires
+    //    - Desktop: cursor-targeted AUTO mode & click-and-hold MANUAL mode
     const settings = this.saveManager.getSettings();
     const pPos = this.player.getPosition();
     const activeBoss = this.bossMgr.getActiveBoss();
@@ -607,6 +618,8 @@ export class GameScene extends Phaser.Scene {
     const activeAmmo = this.weaponSys.getActiveAmmo();
     const pointer = this.input.activePointer;
     const cursorWorldPt = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
+    const useTwinStick = this.joystick.isShown();
+    const twinStickAim = useTwinStick ? this.joystick.getAimState() : null;
 
     const intent = resolveShootingIntent({
       shootingMode: settings.shootingMode,
@@ -616,11 +629,13 @@ export class GameScene extends Phaser.Scene {
       boss: activeBoss,
       maxRange: activeStats?.range || 760,
       obstacles: this.obstacles,
-      mouseDown: this.mouseDown,
-      firePressed: this.joystick.isFirePressed(),
+      mouseDown: useTwinStick ? false : this.mouseDown,
+      firePressed: false,
       hasAmmo: activeAmmo.mag > 0,
       isReloading: activeAmmo.reloading,
-      hoverPadding: 16
+      hoverPadding: 16,
+      twinStick: twinStickAim,
+      fallbackAngle: this.player.angle
     });
 
     const aimAngle = intent.aimAngle;
@@ -628,9 +643,19 @@ export class GameScene extends Phaser.Scene {
 
     this.aimGfx.clear();
     if (intent.target) {
-      // Subtle lock ring strictly on the cursor-hovered target
+      // Subtle lock ring strictly on the cursor-hovered target (desktop AUTO)
       this.aimGfx.lineStyle(2, COLORS.green, 0.78);
       this.aimGfx.strokeCircle(intent.target.x, intent.target.y, (intent.target.isBoss ? 52 : 28));
+    } else if (twinStickAim && twinStickAim.active && twinStickAim.hasAim) {
+      // Crisp twin-stick directional laser sightline (amber = aim only, crimson = firing)
+      const sightLen = Math.min(220, activeStats?.range || 220);
+      const sightColor = twinStickAim.firing ? COLORS.danger : COLORS.amber;
+      const sx = pPos.x + Math.cos(aimAngle) * 28;
+      const sy = pPos.y + Math.sin(aimAngle) * 28;
+      const ex = pPos.x + Math.cos(aimAngle) * sightLen;
+      const ey = pPos.y + Math.sin(aimAngle) * sightLen;
+      this.aimGfx.lineStyle(twinStickAim.firing ? 2.2 : 1.5, sightColor, twinStickAim.firing ? 0.55 : 0.32);
+      this.aimGfx.lineBetween(sx, sy, ex, ey);
     }
 
     // 4. Update Player

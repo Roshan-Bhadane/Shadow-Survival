@@ -1,10 +1,10 @@
 # SHADOW SURVIVAL — FINAL DEVELOPMENT REPORT
 
-**Project:** SHADOW SURVIVAL (2D Top-Down Zombie Survival Shooter)  
-**Directory:** `C:\Users\ROSHAN\OneDrive\Desktop\game dev\SHADOW SURVIVAL`  
-**Tagline:** THE DEAD ARE COMING. HOW LONG WILL YOU SURVIVE?  
-**Version:** `1.0.0`  
-**Build Status:** Passing (`vite build` exit `0`, 78 files in `dist/`)  
+**Project:** SHADOW SURVIVAL (2D Top-Down Zombie Survival Shooter)
+**Directory:** `[Local project root]`
+**Tagline:** THE DEAD ARE COMING. HOW LONG WILL YOU SURVIVE?
+**Version:** `1.0.0`
+**Build Status:** Passing (`vite build` exit `0`, 78 files in `dist/`)
 **Deployment Status:** Ready for free static hosting (not remotely deployed)
 
 ---

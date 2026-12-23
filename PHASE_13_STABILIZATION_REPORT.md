@@ -1,10 +1,10 @@
 # SHADOW SURVIVAL — PHASE 13 STABILIZATION REPORT
 
-**Date:** 2026-12-23  
-**Project Root:** `C:\Users\ROSHAN\OneDrive\Desktop\game dev\SHADOW SURVIVAL`  
-**Phase Focus:** P0/P1 Stabilization, Cursor-Targeted Automatic Shooting & Gameplay Reliability  
-**Git Safety Baseline:** Initialized `.git` with `.gitignore` and baseline commit prior to edits  
-**Verification Status:** **21/21 automated tests PASS** · **`vite build` EXIT 0 (`5.09s`)** · **7/7 live browser checks PASS (`0` console errors)**  
+**Date:** 2026-12-23
+**Project Root:** `[Local project root]`
+**Phase Focus:** P0/P1 Stabilization, Cursor-Targeted Automatic Shooting & Gameplay Reliability
+**Git Safety Baseline:** Initialized `.git` with `.gitignore` and baseline commit prior to edits
+**Verification Status:** **21/21 automated tests PASS** · **`vite build` EXIT 0 (`5.09s`)** · **7/7 live browser checks PASS (`0` console errors)**
 **Updated Realistic Project Completion Estimate:** **~88%** (all P0 and P1 defects resolved and verified; P2 polish backlog documented separately)
 
 ---

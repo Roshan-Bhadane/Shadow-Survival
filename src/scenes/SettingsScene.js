@@ -1,4 +1,5 @@
 import { COLORS, FONTS } from '../config.js';
+import { computeSettingsLayout } from '../utils/mobileLayout.js';
 import {
   createButton,
   createIconButton,
@@ -61,13 +62,12 @@ export class SettingsScene extends Phaser.Scene {
     }
   }
 
-  _createSlider(container, x, y, width, min, max, value, label, formatFn, onChange) {
-    const rowH = 54;
+  _createSlider(container, x, y, width, min, max, value, label, formatFn, onChange, rowH = 54) {
     const rowGfx = this.add.graphics();
     drawPanel(rowGfx, x, y, width, rowH, 0x3b4048, 8, 0x0b0e13, 0.9, 0.65, 1);
     container.add(rowGfx);
 
-    const lbl = this.add.text(x + 16, y + 10, label, {
+    const lbl = this.add.text(x + 16, y + 9, label, {
       fontFamily: FONTS.display,
       fontSize: '14px',
       fontStyle: 'bold',
@@ -75,7 +75,7 @@ export class SettingsScene extends Phaser.Scene {
       letterSpacing: 1
     }).setOrigin(0, 0);
 
-    const valTxt = this.add.text(x + width - 16, y + 10, formatFn(value), {
+    const valTxt = this.add.text(x + width - 16, y + 9, formatFn(value), {
       fontFamily: FONTS.display,
       fontSize: '14px',
       fontStyle: 'bold',
@@ -85,7 +85,7 @@ export class SettingsScene extends Phaser.Scene {
 
     const trackX = x + 18;
     const trackW = width - 36;
-    const trackY = y + 36;
+    const trackY = y + Math.round(rowH * 0.68);
     const trackGfx = this.add.graphics();
     const knob = this.add.circle(trackX, trackY, 9, COLORS.amber, 1);
     knob.setStrokeStyle(2, 0xffffff, 0.9);
@@ -169,8 +169,8 @@ export class SettingsScene extends Phaser.Scene {
 
     this.content = this.add.container(0, 0);
 
-    // Header
-    const headerH = compact ? 64 : 74;
+    const sl = computeSettingsLayout(width, height);
+    const headerH = sl.headerH;
     const headerGfx = this.add.graphics();
     headerGfx.fillStyle(0x0b0d12, 0.94);
     headerGfx.fillRect(0, 0, width, headerH);
@@ -181,7 +181,7 @@ export class SettingsScene extends Phaser.Scene {
     const backBtn = createIconButton(this, {
       x: compact ? 30 : 38,
       y: headerH / 2,
-      size: compact ? 38 : 42,
+      size: compact ? 40 : 42,
       icon: 'icon_arrow_left',
       glyph: '<',
       onClick: () => this.scene.start(this.returnTo)
@@ -190,40 +190,36 @@ export class SettingsScene extends Phaser.Scene {
 
     const title = this.add.text(width / 2, headerH / 2, 'SETTINGS', {
       fontFamily: FONTS.display,
-      fontSize: compact ? '22px' : '28px',
+      fontSize: sl.mode === 'landscape-2col' ? '20px' : compact ? '22px' : '28px',
       fontStyle: 'bold',
       color: COLORS.boneHex,
       letterSpacing: 3
     }).setOrigin(0.5);
     this.content.add(title);
 
-    // Main settings panel
-    const panelW = Math.min(width - 28, 560);
-    const panelH = Math.min(height - headerH - 28, 590);
-    const panelX = width / 2 - panelW / 2;
-    const panelY = headerH + Math.max(14, (height - headerH - panelH) / 2);
+    // Main settings panel (2-column compact landscape on 844×390 / 915×412, single-column otherwise)
+    const { panelX, panelY, panelW, panelH } = sl;
 
     const panel = this.add.container(panelX, panelY);
     const bg = this.add.graphics();
     drawPanel(bg, 0, 0, panelW, panelH, COLORS.steel, 10, 0x111419, 0.94, 0.72, 1.5);
+    if (sl.dividerY !== null) {
+      bg.lineStyle(1, 0x3b4048, 0.65);
+      bg.lineBetween(sl.padX, sl.dividerY, panelW - sl.padX, sl.dividerY);
+      bg.lineBetween(panelW / 2, 14, panelW / 2, sl.dividerY - 12);
+    }
     panel.add(bg);
 
-    const pad = 20;
-    const innerW = panelW - pad * 2;
-    let y = 20;
-
-    // Row 1: Music On/Off + SFX On/Off
-    const halfGap = 12;
-    const halfW = Math.floor((innerW - halfGap) / 2);
+    const isTwoCol = sl.mode === 'landscape-2col';
     const musicToggle = createButton(this, {
-      x: pad + halfW / 2,
-      y: y + 22,
-      width: halfW,
-      height: 44,
+      x: sl.musicToggle.x + sl.musicToggle.w / 2,
+      y: sl.musicToggle.y + sl.musicToggle.h / 2,
+      width: sl.musicToggle.w,
+      height: sl.musicToggle.h,
       label: `MUSIC: ${settings.musicEnabled ? 'ON' : 'OFF'}`,
       icon: settings.musicEnabled ? 'icon_sound_on' : 'icon_sound_off',
       variant: settings.musicEnabled ? 'success' : 'ghost',
-      fontSize: 14,
+      fontSize: isTwoCol ? 12 : 14,
       onClick: () => {
         this._updateSettings({ musicEnabled: !settings.musicEnabled });
         this._buildUI();
@@ -231,139 +227,138 @@ export class SettingsScene extends Phaser.Scene {
     });
 
     const sfxToggle = createButton(this, {
-      x: pad + halfW + halfGap + halfW / 2,
-      y: y + 22,
-      width: halfW,
-      height: 44,
+      x: sl.sfxToggle.x + sl.sfxToggle.w / 2,
+      y: sl.sfxToggle.y + sl.sfxToggle.h / 2,
+      width: sl.sfxToggle.w,
+      height: sl.sfxToggle.h,
       label: `SFX: ${settings.sfxEnabled ? 'ON' : 'OFF'}`,
       icon: settings.sfxEnabled ? 'icon_sound_on' : 'icon_sound_off',
       variant: settings.sfxEnabled ? 'success' : 'ghost',
-      fontSize: 14,
+      fontSize: isTwoCol ? 12 : 14,
       onClick: () => {
         this._updateSettings({ sfxEnabled: !settings.sfxEnabled });
         this._buildUI();
       }
     });
     panel.add([musicToggle, sfxToggle]);
-    y += 58;
 
-    // Sliders
     this._createSlider(
       panel,
-      pad,
-      y,
-      innerW,
+      sl.musicSlider.x,
+      sl.musicSlider.y,
+      sl.musicSlider.w,
       0,
       1,
       settings.musicVolume,
       'MUSIC VOLUME',
       (v) => `${Math.round(v * 100)}%`,
-      (v) => this._updateSettings({ musicVolume: v })
+      (v) => this._updateSettings({ musicVolume: v }),
+      sl.musicSlider.h
     );
-    y += 66;
 
     this._createSlider(
       panel,
-      pad,
-      y,
-      innerW,
+      sl.sfxSlider.x,
+      sl.sfxSlider.y,
+      sl.sfxSlider.w,
       0,
       1,
       settings.sfxVolume,
       'SFX VOLUME',
       (v) => `${Math.round(v * 100)}%`,
-      (v) => this._updateSettings({ sfxVolume: v })
+      (v) => this._updateSettings({ sfxVolume: v }),
+      sl.sfxSlider.h
     );
-    y += 68;
 
     // Shooting mode selector
-    const modeLbl = this.add.text(pad, y, 'SHOOTING MODE', {
+    const modeLbl = this.add.text(sl.modeLabel.x, sl.modeLabel.y, 'SHOOTING MODE', {
       fontFamily: FONTS.display,
-      fontSize: '13px',
+      fontSize: isTwoCol ? '11px' : '13px',
       fontStyle: 'bold',
       color: COLORS.steelHex,
-      letterSpacing: 1.5
+      letterSpacing: 1.4
     }).setOrigin(0, 0);
     panel.add(modeLbl);
-    y += 22;
 
     const manualBtn = createButton(this, {
-      x: pad + halfW / 2,
-      y: y + 22,
-      width: halfW,
-      height: 44,
-      label: 'MANUAL AIM',
+      x: sl.manualBtn.x + sl.manualBtn.w / 2,
+      y: sl.manualBtn.y + sl.manualBtn.h / 2,
+      width: sl.manualBtn.w,
+      height: sl.manualBtn.h,
+      label: isTwoCol ? 'MANUAL' : 'MANUAL AIM',
       icon: 'icon_gun',
       variant: settings.shootingMode === 'manual' ? 'amber' : 'secondary',
       selected: settings.shootingMode === 'manual',
-      fontSize: 14,
+      fontSize: isTwoCol ? 12 : 14,
       onClick: () => {
         this._updateSettings({ shootingMode: 'manual' });
         this._buildUI();
       }
     });
     const autoBtn = createButton(this, {
-      x: pad + halfW + halfGap + halfW / 2,
-      y: y + 22,
-      width: halfW,
-      height: 44,
-      label: 'AUTO FIRE',
+      x: sl.autoBtn.x + sl.autoBtn.w / 2,
+      y: sl.autoBtn.y + sl.autoBtn.h / 2,
+      width: sl.autoBtn.w,
+      height: sl.autoBtn.h,
+      label: isTwoCol ? 'AUTO' : 'AUTO FIRE',
       icon: 'icon_play',
       variant: settings.shootingMode === 'auto' ? 'success' : 'secondary',
       selected: settings.shootingMode === 'auto',
-      fontSize: 14,
+      fontSize: isTwoCol ? 12 : 14,
       onClick: () => {
         this._updateSettings({ shootingMode: 'auto' });
         this._buildUI();
       }
     });
     panel.add([manualBtn, autoBtn]);
-    y += 58;
 
     // Aim Sensitivity slider
     this._createSlider(
       panel,
-      pad,
-      y,
-      innerW,
+      sl.sensSlider.x,
+      sl.sensSlider.y,
+      sl.sensSlider.w,
       0.4,
       2.0,
       settings.aimSensitivity,
       'AIM SENSITIVITY',
       (v) => `${v.toFixed(1)}x`,
-      (v) => this._updateSettings({ aimSensitivity: v })
+      (v) => this._updateSettings({ aimSensitivity: v }),
+      sl.sensSlider.h
     );
-    y += 68;
 
     // Reduced Visual Effects toggle
     const fxBtn = createButton(this, {
-      x: panelW / 2,
-      y: y + 22,
-      width: innerW,
-      height: 44,
-      label: `REDUCED VISUAL EFFECTS: ${settings.reducedEffects ? 'ON' : 'OFF'}`,
-      sublabel: settings.reducedEffects ? 'Disables heavy shakes, embers, and flashing' : 'Full dark horror atmosphere & effects',
+      x: sl.fxBtn.x + sl.fxBtn.w / 2,
+      y: sl.fxBtn.y + sl.fxBtn.h / 2,
+      width: sl.fxBtn.w,
+      height: sl.fxBtn.h,
+      label: isTwoCol
+        ? `REDUCED VFX: ${settings.reducedEffects ? 'ON' : 'OFF'}`
+        : `REDUCED VISUAL EFFECTS: ${settings.reducedEffects ? 'ON' : 'OFF'}`,
+      sublabel: isTwoCol
+        ? (settings.reducedEffects ? 'Low shake & flashes' : 'Full atmosphere')
+        : (settings.reducedEffects ? 'Disables heavy shakes, embers, and flashing' : 'Full dark horror atmosphere & effects'),
       variant: settings.reducedEffects ? 'amber' : 'secondary',
-      fontSize: 14,
-      subFontSize: 10,
+      fontSize: isTwoCol ? 12 : 14,
+      subFontSize: isTwoCol ? 9 : 10,
       onClick: () => {
         this._updateSettings({ reducedEffects: !settings.reducedEffects });
         this._buildUI();
       }
     });
     panel.add(fxBtn);
-    y += 62;
 
-    // Reset progress button (triggers inline 2-step confirmation modal)
+    // Reset progress button (separated in bottom footer bar on landscape)
     const resetBtn = createButton(this, {
-      x: panelW / 2,
-      y: Math.min(panelH - 36, y + 24),
-      width: innerW,
-      height: 42,
+      x: sl.resetBtn.x + sl.resetBtn.w / 2,
+      y: sl.resetBtn.y + sl.resetBtn.h / 2,
+      width: sl.resetBtn.w,
+      height: sl.resetBtn.h,
       label: 'RESET ALL PROGRESS',
       icon: 'icon_skull',
       variant: 'danger',
-      fontSize: 14,
+      fontSize: isTwoCol ? 13 : 14,
       onClick: () => {
         this.resetStep = 1;
         this._buildUI();

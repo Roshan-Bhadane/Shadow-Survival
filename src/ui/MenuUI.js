@@ -1,4 +1,5 @@
 import { COLORS, FONTS } from '../config.js';
+import { shouldUseTouchControls } from '../utils/mobileLayout.js';
 
 export function hasTexture(scene, key) {
   return Boolean(key && scene?.textures && scene.textures.exists(key));
@@ -11,7 +12,11 @@ export function isTouchDevice() {
 }
 
 export function isCompactViewport(width, height) {
-  return width < 780 || (height > width && width < 900);
+  return shouldUseTouchControls({
+    width,
+    height,
+    hasCoarsePointer: isTouchDevice()
+  });
 }
 
 export function formatTime(seconds) {

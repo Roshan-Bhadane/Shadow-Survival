@@ -90,8 +90,9 @@ export class MainMenuScene extends Phaser.Scene {
       this.content.add(decor);
     }
 
-    // Measure vertical budget cleanly from top down so mobile 390x844 never overlaps
-    let cursorY = compact ? Math.max(24, Math.round(height * 0.045)) : Math.max(34, Math.round(height * 0.065));
+    const shortLandscape = width > height && height < 520;
+    // Measure vertical budget cleanly from top down so portrait 390x844 and landscape 844x390 never overlap
+    let cursorY = shortLandscape ? 14 : compact ? Math.max(24, Math.round(height * 0.045)) : Math.max(34, Math.round(height * 0.065));
 
     // Edition / status eyebrow
     const eyebrow = this.add.text(width / 2, cursorY, 'OUTBREAK CONTAINMENT // V' + GAME_INFO.version, {
@@ -203,97 +204,172 @@ export class MainMenuScene extends Phaser.Scene {
     cursorY += mapDesc.height + (compact ? 18 : 24);
 
     // Primary & secondary action buttons
-    const btnW = Math.min(width - 36, compact ? 316 : 340);
-    const mainBtnH = compact ? 50 : 54;
-    const secBtnH = compact ? 42 : 46;
-    const btnGap = compact ? 10 : 12;
+    if (shortLandscape) {
+      const colW2 = Math.min(268, Math.floor((width - 72) / 2));
+      const rowGap = 8;
+      const topRowY = Math.max(cursorY - 8, 178);
+      const bH = 42;
+      const survivalBtn = createButton(this, {
+        x: width / 2 - colW2 / 2 - 8,
+        y: topRowY + 26,
+        width: colW2,
+        height: 52,
+        label: 'SURVIVAL',
+        sublabel: `DEPLOY: ${selectedMap.id.toUpperCase()}`,
+        icon: 'icon_play',
+        variant: 'primary',
+        fontSize: 18,
+        subFontSize: 9,
+        onClick: () => {
+          const mapId = this.saveManager ? this.saveManager.getData().selectedMap : selectedMap.id;
+          this.scene.start('GameScene', { mode: 'survival', mapId });
+        }
+      });
+      const campaignBtn = createButton(this, {
+        x: width / 2 + colW2 / 2 + 8,
+        y: topRowY + 26,
+        width: colW2,
+        height: 52,
+        label: 'CAMPAIGN',
+        icon: 'icon_campaign',
+        variant: 'secondary',
+        fontSize: 17,
+        onClick: () => this.scene.start('CampaignScene')
+      });
+      const r2Y = topRowY + 52 + rowGap + bH / 2;
+      const triGap = 8;
+      const triW = Math.floor((colW2 * 2 + 16 - triGap * 2) / 3);
+      const achCount = this.achievementManager ? `${this.achievementManager.getUnlockedCount()}/${this.achievementManager.getTotalCount()}` : '';
+      const shopBtn = createButton(this, {
+        x: width / 2 - triW - triGap,
+        y: r2Y,
+        width: triW,
+        height: bH,
+        label: 'SHOP',
+        icon: 'icon_shop',
+        variant: 'secondary',
+        fontSize: 14,
+        onClick: () => this.scene.start('ShopScene')
+      });
+      const achBtn = createButton(this, {
+        x: width / 2,
+        y: r2Y,
+        width: triW,
+        height: bH,
+        label: achCount ? `AWARDS ${achCount}` : 'AWARDS',
+        icon: 'icon_trophy',
+        iconTint: COLORS.gold,
+        variant: 'secondary',
+        fontSize: 13,
+        onClick: () => this.scene.start('AchievementsScene')
+      });
+      const settingsBtn = createButton(this, {
+        x: width / 2 + triW + triGap,
+        y: r2Y,
+        width: triW,
+        height: bH,
+        label: 'SETTINGS',
+        icon: 'icon_settings',
+        variant: 'secondary',
+        fontSize: 13,
+        onClick: () => this.scene.start('SettingsScene')
+      });
+      this.content.add([survivalBtn, campaignBtn, shopBtn, achBtn, settingsBtn]);
+      cursorY = r2Y + bH / 2 + 10;
+    } else {
+      const btnW = Math.min(width - 36, compact ? 316 : 340);
+      const mainBtnH = compact ? 50 : 54;
+      const secBtnH = compact ? 42 : 46;
+      const btnGap = compact ? 10 : 12;
 
-    const survivalBtn = createButton(this, {
-      x: width / 2,
-      y: cursorY + mainBtnH / 2,
-      width: btnW,
-      height: mainBtnH,
-      label: 'SURVIVAL',
-      sublabel: `DEPLOY TO ${selectedMap.id.toUpperCase()} ZONE`,
-      icon: 'icon_play',
-      variant: 'primary',
-      fontSize: compact ? 20 : 22,
-      subFontSize: 10,
-      onClick: () => {
-        const mapId = this.saveManager ? this.saveManager.getData().selectedMap : selectedMap.id;
-        this.scene.start('GameScene', { mode: 'survival', mapId });
-      }
-    });
-    this.content.add(survivalBtn);
-    cursorY += mainBtnH + btnGap;
+      const survivalBtn = createButton(this, {
+        x: width / 2,
+        y: cursorY + mainBtnH / 2,
+        width: btnW,
+        height: mainBtnH,
+        label: 'SURVIVAL',
+        sublabel: `DEPLOY TO ${selectedMap.id.toUpperCase()} ZONE`,
+        icon: 'icon_play',
+        variant: 'primary',
+        fontSize: compact ? 20 : 22,
+        subFontSize: 10,
+        onClick: () => {
+          const mapId = this.saveManager ? this.saveManager.getData().selectedMap : selectedMap.id;
+          this.scene.start('GameScene', { mode: 'survival', mapId });
+        }
+      });
+      this.content.add(survivalBtn);
+      cursorY += mainBtnH + btnGap;
 
-    const campaignBtn = createButton(this, {
-      x: width / 2,
-      y: cursorY + secBtnH / 2,
-      width: btnW,
-      height: secBtnH,
-      label: 'CAMPAIGN',
-      icon: 'icon_campaign',
-      variant: 'secondary',
-      fontSize: compact ? 16 : 18,
-      onClick: () => this.scene.start('CampaignScene')
-    });
-    this.content.add(campaignBtn);
-    cursorY += secBtnH + btnGap;
+      const campaignBtn = createButton(this, {
+        x: width / 2,
+        y: cursorY + secBtnH / 2,
+        width: btnW,
+        height: secBtnH,
+        label: 'CAMPAIGN',
+        icon: 'icon_campaign',
+        variant: 'secondary',
+        fontSize: compact ? 16 : 18,
+        onClick: () => this.scene.start('CampaignScene')
+      });
+      this.content.add(campaignBtn);
+      cursorY += secBtnH + btnGap;
 
-    const shopBtn = createButton(this, {
-      x: width / 2,
-      y: cursorY + secBtnH / 2,
-      width: btnW,
-      height: secBtnH,
-      label: 'SHOP / WEAPONS',
-      icon: 'icon_shop',
-      variant: 'secondary',
-      fontSize: compact ? 16 : 18,
-      onClick: () => this.scene.start('ShopScene')
-    });
-    this.content.add(shopBtn);
-    cursorY += secBtnH + btnGap;
+      const shopBtn = createButton(this, {
+        x: width / 2,
+        y: cursorY + secBtnH / 2,
+        width: btnW,
+        height: secBtnH,
+        label: 'SHOP / WEAPONS',
+        icon: 'icon_shop',
+        variant: 'secondary',
+        fontSize: compact ? 16 : 18,
+        onClick: () => this.scene.start('ShopScene')
+      });
+      this.content.add(shopBtn);
+      cursorY += secBtnH + btnGap;
 
-    // Side-by-side bottom row: Achievements & Settings
-    const halfGap = 10;
-    const halfW = Math.floor((btnW - halfGap) / 2);
-    const achCount = this.achievementManager ? `${this.achievementManager.getUnlockedCount()}/${this.achievementManager.getTotalCount()}` : '';
+      const halfGap = 10;
+      const halfW = Math.floor((btnW - halfGap) / 2);
+      const achCount = this.achievementManager ? `${this.achievementManager.getUnlockedCount()}/${this.achievementManager.getTotalCount()}` : '';
 
-    const achBtn = createButton(this, {
-      x: width / 2 - halfW / 2 - halfGap / 2,
-      y: cursorY + secBtnH / 2,
-      width: halfW,
-      height: secBtnH,
-      label: compact ? 'AWARDS' : 'ACHIEVEMENTS',
-      sublabel: achCount ? `${achCount} UNLOCKED` : '',
-      icon: 'icon_trophy',
-      iconTint: COLORS.gold,
-      variant: 'secondary',
-      fontSize: compact ? 13 : 14,
-      subFontSize: 9,
-      onClick: () => this.scene.start('AchievementsScene')
-    });
+      const achBtn = createButton(this, {
+        x: width / 2 - halfW / 2 - halfGap / 2,
+        y: cursorY + secBtnH / 2,
+        width: halfW,
+        height: secBtnH,
+        label: compact ? 'AWARDS' : 'ACHIEVEMENTS',
+        sublabel: achCount ? `${achCount} UNLOCKED` : '',
+        icon: 'icon_trophy',
+        iconTint: COLORS.gold,
+        variant: 'secondary',
+        fontSize: compact ? 13 : 14,
+        subFontSize: 9,
+        onClick: () => this.scene.start('AchievementsScene')
+      });
 
-    const settingsBtn = createButton(this, {
-      x: width / 2 + halfW / 2 + halfGap / 2,
-      y: cursorY + secBtnH / 2,
-      width: halfW,
-      height: secBtnH,
-      label: 'SETTINGS',
-      icon: 'icon_settings',
-      variant: 'secondary',
-      fontSize: compact ? 13 : 14,
-      onClick: () => this.scene.start('SettingsScene')
-    });
+      const settingsBtn = createButton(this, {
+        x: width / 2 + halfW / 2 + halfGap / 2,
+        y: cursorY + secBtnH / 2,
+        width: halfW,
+        height: secBtnH,
+        label: 'SETTINGS',
+        icon: 'icon_settings',
+        variant: 'secondary',
+        fontSize: compact ? 13 : 14,
+        onClick: () => this.scene.start('SettingsScene')
+      });
 
-    this.content.add([achBtn, settingsBtn]);
-    cursorY += secBtnH + (compact ? 18 : 26);
+      this.content.add([achBtn, settingsBtn]);
+      cursorY += secBtnH + (compact ? 18 : 26);
+    }
 
     // Player stats summary strip at bottom (graphics added FIRST!)
     const stripW = Math.min(width - 24, compact ? 364 : 580);
-    const stripH = compact ? 58 : 66;
-    const stripY = Math.min(height - stripH - (compact ? 16 : 24), Math.max(cursorY, height - stripH - 28));
+    const stripH = shortLandscape ? 48 : compact ? 58 : 66;
+    const stripY = shortLandscape
+      ? Math.min(height - stripH - 8, cursorY)
+      : Math.min(height - stripH - (compact ? 16 : 24), Math.max(cursorY, height - stripH - 28));
 
     const statsPanel = this.add.container(width / 2, stripY + stripH / 2);
     const statGfx = this.add.graphics();

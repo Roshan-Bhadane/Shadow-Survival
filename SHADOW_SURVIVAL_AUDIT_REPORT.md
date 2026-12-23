@@ -1,9 +1,9 @@
 # SHADOW SURVIVAL — COMPLETE TECHNICAL AUDIT REPORT
 
-**Audit Type:** Read-Only Comprehensive Inspection & Technical Audit  
-**Project Root:** `C:\Users\ROSHAN\OneDrive\Desktop\game dev\SHADOW SURVIVAL`  
-**Audit Date:** 2026-12-23  
-**Source Modifications During Audit:** **NONE** (only this report file was created)  
+**Audit Type:** Read-Only Comprehensive Inspection & Technical Audit
+**Project Root:** `[Local project root]`
+**Audit Date:** 2026-12-23
+**Source Modifications During Audit:** **NONE** (only this report file was created)
 **Overall Realistic Completion (Verified & Aligned to Spec):** **76%**
 
 ---
@@ -43,7 +43,7 @@ All fixes are **targeted and localized** — **no project rewrite is required.**
 
 | Item | Verified Result |
 |---|---|
-| Project root | `C:\Users\ROSHAN\OneDrive\Desktop\game dev\SHADOW SURVIVAL` |
+| Project root | `[Local project root]` |
 | Package name / version | `shadow-survival` `1.0.0` (`"type": "module"`) |
 | `phaser` (spec / installed) | `^3.87.0` / **`3.90.0`** |
 | `vite` (spec / installed) | `^6.1.0` / **`6.4.6`** |

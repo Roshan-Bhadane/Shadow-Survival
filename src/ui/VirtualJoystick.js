@@ -1,50 +1,115 @@
 import { COLORS, FONTS } from '../config.js';
+import { DEFAULT_STICK_CONFIG, TwinStickController } from '../systems/TwinStickInput.js';
+import {
+  BUTTON_HIT_SLOP,
+  computeTwinStickLayout,
+  readSafeAreaInsets
+} from '../utils/mobileLayout.js';
 import { hasTexture, isCompactViewport, isTouchDevice } from './MenuUI.js';
 
 /**
- * Responsive multi-touch Virtual Joystick (bottom-left) and
- * action buttons: FIRE, RELOAD, NEXT WEAPON (bottom-right).
- * Automatically displays on touch or compact viewports.
+ * Reads all four safe-area insets via the shared DOM-probe helper, falling back to 0.
+ */
+export function getSafeAreaInsets() {
+  return readSafeAreaInsets();
+}
+
+function roundHalf(val) {
+  return Math.round(val * 2) / 2;
+}
+
+/**
+ * Dark-horror responsive multi-touch Twin Virtual Joysticks:
+ *  - Bottom-left: MOVE stick with smooth dead-zone rescaling.
+ *  - Bottom-right: AIM / FIRE stick (inner zone = aim only, outer crimson ring = aim + fire).
+ *  - Compact action buttons: RLD (reload) and SWAP (cycle weapon) clear of the right stick.
+ * Automatically stays hidden on desktop mouse viewports (>= 760px wide, non-coarse pointer).
  */
 export class VirtualJoystick {
   constructor(scene, opts = {}) {
     this.scene = scene;
     this.forceShow = Boolean(opts.forceShow);
+    this.isBlockedPoint = typeof opts.isBlockedPoint === 'function' ? opts.isBlockedPoint : () => false;
+    this.safeAreaOverride = opts.safeArea || null;
     this.enabled = true;
     this.visible = false;
+    this.isAutoMode = false;
+    this._destroyed = false;
 
-    this.moveVec = { x: 0, y: 0 };
-    this.joyPointerId = null;
-    this.firePointerId = null;
-    this.firePressed = false;
     this.reloadQueued = false;
     this.switchQueued = false;
-    this.isAutoMode = false;
+    this._btnPointerIds = new Set();
+    this._btnTimers = { reload: null, swap: null };
 
-    this.baseRadius = 56;
-    this.thumbRadius = 24;
-    this.maxDist = 42;
-    this.joyOrigin = { x: 96, y: 500 };
+    this.vpWidth = scene.scale?.width ?? 1280;
+    this.vpHeight = scene.scale?.height ?? 720;
+
+    this.leftMaxRadius = opts.leftMaxRadius ?? DEFAULT_STICK_CONFIG.leftMaxRadius;
+    this.rightMaxRadius = opts.rightMaxRadius ?? DEFAULT_STICK_CONFIG.rightMaxRadius;
+    this.leftBaseRadius = this.leftMaxRadius + 12;
+    this.rightBaseRadius = this.rightMaxRadius + 12;
+    this.thumbRadius = 21;
+    this.deadZone = opts.deadZone ?? DEFAULT_STICK_CONFIG.deadZone;
+    this.fireThreshold = opts.fireThreshold ?? DEFAULT_STICK_CONFIG.fireThreshold;
+
+    this.controller = new TwinStickController({
+      leftMaxRadius: this.leftMaxRadius,
+      rightMaxRadius: this.rightMaxRadius,
+      deadZone: this.deadZone,
+      fireThreshold: this.fireThreshold,
+      width: this.vpWidth,
+      height: this.vpHeight,
+      enabled: false
+    });
+
+    this._leftRenderKey = '';
+    this._rightRenderKey = '';
 
     this.root = scene.add.container(0, 0);
     this.root.setScrollFactor(0);
     this.root.setDepth(210);
 
-    // Joystick visuals
-    this.joyContainer = scene.add.container(0, 0);
-    this.baseGfx = scene.add.graphics();
-    this.thumbGfx = scene.add.graphics();
-    this.joyContainer.add([this.baseGfx, this.thumbGfx]);
-    this.root.add(this.joyContainer);
+    // Left stick (MOVE)
+    this.leftContainer = scene.add.container(0, 0);
+    this.leftBaseGfx = scene.add.graphics();
+    this.leftLabel = scene.add.text(0, 0, 'MOVE', {
+      fontFamily: FONTS.display,
+      fontSize: '10px',
+      fontStyle: 'bold',
+      color: '#9aa0a6',
+      letterSpacing: 1.5
+    }).setOrigin(0.5);
+    this.leftThumbGfx = scene.add.graphics();
+    this.leftContainer.add([this.leftBaseGfx, this.leftLabel, this.leftThumbGfx]);
+    this.root.add(this.leftContainer);
 
-    // Action buttons (bottom-right)
-    this.fireBtn = this._makeActionButton('FIRE', 'icon_gun', 42, COLORS.blood, 0xff5252);
-    this.reloadBtn = this._makeActionButton('RLD', 'icon_reload', 27, 0x2b323d, COLORS.amber);
-    this.swapBtn = this._makeActionButton('SWAP', 'icon_restart', 27, 0x2b323d, COLORS.cyan);
-    this.root.add([this.fireBtn.container, this.reloadBtn.container, this.swapBtn.container]);
+    // Right stick (AIM / FIRE)
+    this.rightContainer = scene.add.container(0, 0);
+    this.rightBaseGfx = scene.add.graphics();
+    this.rightThumbGfx = scene.add.graphics();
+    this.rightBadgeBg = scene.add.graphics();
+    this.rightBadgeTxt = scene.add.text(0, 0, 'AIM / FIRE', {
+      fontFamily: FONTS.display,
+      fontSize: '10px',
+      fontStyle: 'bold',
+      color: '#9aa0a6',
+      letterSpacing: 1.2
+    }).setOrigin(0.5);
+    this.rightContainer.add([
+      this.rightBaseGfx,
+      this.rightThumbGfx,
+      this.rightBadgeBg,
+      this.rightBadgeTxt
+    ]);
+    this.root.add(this.rightContainer);
+
+    // Action buttons (RLD & SWAP)
+    this.reloadBtn = this._makeActionButton('RLD', 'icon_reload', 28, 0x1b2029, COLORS.amber);
+    this.swapBtn = this._makeActionButton('SWAP', 'icon_restart', 28, 0x1b2029, COLORS.cyan);
+    this.root.add([this.reloadBtn.container, this.swapBtn.container]);
 
     this._bindEvents();
-    this.resize(scene.scale.width, scene.scale.height);
+    this.resize(this.vpWidth, this.vpHeight);
   }
 
   _makeActionButton(label, iconKey, radius, fillColor, borderColor) {
@@ -55,7 +120,7 @@ export class VirtualJoystick {
     let iconObj = null;
     if (hasTexture(this.scene, iconKey)) {
       iconObj = this.scene.add.image(0, -6, iconKey);
-      const scale = (radius * 0.78) / Math.max(iconObj.width, iconObj.height, 1);
+      const scale = (radius * 0.72) / Math.max(iconObj.width, iconObj.height, 1);
       iconObj.setScale(scale);
       iconObj.setTint(COLORS.bone);
       container.add(iconObj);
@@ -63,147 +128,359 @@ export class VirtualJoystick {
 
     const txt = this.scene.add.text(0, iconObj ? radius * 0.42 : 0, label, {
       fontFamily: FONTS.display,
-      fontSize: `${radius >= 38 ? 13 : 10}px`,
+      fontSize: '10px',
       fontStyle: 'bold',
       color: COLORS.boneHex,
-      letterSpacing: 1
+      letterSpacing: 0.9
     }).setOrigin(0.5);
     container.add(txt);
 
-    const draw = (pressed = false, dimmed = false) => {
+    const draw = (pressed = false) => {
+      const r = btn.radius;
       gfx.clear();
-      gfx.fillStyle(0x000000, 0.34);
-      gfx.fillCircle(0, 2, radius + 2);
-      gfx.fillStyle(fillColor, pressed ? 0.92 : dimmed ? 0.42 : 0.72);
-      gfx.fillCircle(0, 0, radius);
-      gfx.lineStyle(pressed ? 3 : 2, pressed ? 0xffffff : borderColor, dimmed ? 0.5 : 0.9);
-      gfx.strokeCircle(0, 0, radius);
+      gfx.fillStyle(0x000000, 0.42);
+      gfx.fillCircle(0, 2, r + 2);
+      gfx.fillStyle(pressed ? borderColor : fillColor, pressed ? 0.88 : 0.78);
+      gfx.fillCircle(0, 0, r);
+      gfx.lineStyle(pressed ? 2.5 : 1.8, pressed ? 0xffffff : borderColor, pressed ? 0.95 : 0.85);
+      gfx.strokeCircle(0, 0, r);
     };
-    draw(false, false);
 
-    return { container, gfx, iconObj, txt, radius, draw, pos: { x: 0, y: 0 } };
+    const btn = { container, gfx, iconObj, txt, radius, draw, pos: { x: 0, y: 0 } };
+    draw(false);
+    return btn;
   }
 
-  _drawJoystick(thumbDx = 0, thumbDy = 0, active = false) {
-    this.baseGfx.clear();
-    this.baseGfx.fillStyle(0x090b0f, active ? 0.52 : 0.36);
-    this.baseGfx.fillCircle(0, 0, this.baseRadius);
-    this.baseGfx.lineStyle(2, active ? COLORS.amber : COLORS.steel, active ? 0.85 : 0.5);
-    this.baseGfx.strokeCircle(0, 0, this.baseRadius);
-    this.baseGfx.lineStyle(1, 0xffffff, 0.14);
-    this.baseGfx.strokeCircle(0, 0, this.baseRadius * 0.55);
+  _updateButtonVisual(btn, radius) {
+    btn.radius = radius;
+    if (btn.iconObj) {
+      const scale = (radius * 0.72) / Math.max(btn.iconObj.width, btn.iconObj.height, 1);
+      btn.iconObj.setScale(scale);
+      btn.iconObj.setY(-Math.round(radius * 0.22));
+      btn.txt.setY(Math.round(radius * 0.42));
+    }
+    btn.draw(false);
+  }
 
-    this.thumbGfx.clear();
-    this.thumbGfx.fillStyle(active ? COLORS.amber : 0xced4da, active ? 0.88 : 0.55);
-    this.thumbGfx.fillCircle(thumbDx, thumbDy, this.thumbRadius);
-    this.thumbGfx.lineStyle(2, 0xffffff, active ? 0.9 : 0.45);
-    this.thumbGfx.strokeCircle(thumbDx, thumbDy, this.thumbRadius);
+  _drawLeftStick(force = false) {
+    const left = this.controller.getLeftState();
+    const tx = roundHalf(left.thumbX);
+    const ty = roundHalf(left.thumbY);
+    const key = `${tx}|${ty}|${left.active ? 1 : 0}|${this.leftBaseRadius}`;
+    if (!force && key === this._leftRenderKey) return;
+    this._leftRenderKey = key;
+
+    const baseR = this.leftBaseRadius;
+    const dzR = this.leftMaxRadius * this.deadZone;
+    const thumbR = this.thumbRadius;
+    const active = left.active;
+
+    const bg = this.leftBaseGfx;
+    bg.clear();
+
+    // Outer shadow halo
+    bg.fillStyle(0x000000, active ? 0.34 : 0.24);
+    bg.fillCircle(0, 2, baseR + 4);
+
+    // Charcoal circular base
+    bg.fillStyle(0x0c0e14, active ? 0.62 : 0.46);
+    bg.fillCircle(0, 0, baseR);
+
+    // Outer ring (steel idle -> amber active)
+    bg.lineStyle(active ? 2.4 : 1.8, active ? COLORS.amber : COLORS.steel, active ? 0.92 : 0.56);
+    bg.strokeCircle(0, 0, baseR);
+
+    // Faint inner travel guide
+    bg.lineStyle(1, 0xffffff, active ? 0.14 : 0.08);
+    bg.strokeCircle(0, 0, this.leftMaxRadius * 0.62);
+
+    // Dead-zone inner ring
+    bg.lineStyle(1, active ? COLORS.amber : COLORS.steel, active ? 0.32 : 0.2);
+    bg.strokeCircle(0, 0, Math.max(4, dzR));
+
+    // Subtle cardinal ticks
+    bg.lineStyle(1.4, active ? COLORS.amber : COLORS.steel, active ? 0.45 : 0.26);
+    for (let i = 0; i < 4; i++) {
+      const a = (i * Math.PI) / 2;
+      const r0 = baseR - 7;
+      const r1 = baseR - 2;
+      bg.beginPath();
+      bg.moveTo(Math.cos(a) * r0, Math.sin(a) * r0);
+      bg.lineTo(Math.cos(a) * r1, Math.sin(a) * r1);
+      bg.strokePath();
+    }
+
+    // Idle MOVE label positioning/opacity
+    this.leftLabel.setPosition(0, Math.round(baseR * 0.56));
+    this.leftLabel.setAlpha(active ? 0.18 : 0.62);
+    this.leftLabel.setColor(active ? COLORS.amberHex : '#9aa0a6');
+
+    // Thumb knob
+    const tg = this.leftThumbGfx;
+    tg.clear();
+    tg.fillStyle(0x000000, 0.36);
+    tg.fillCircle(tx, ty + 2, thumbR + 1);
+    tg.fillStyle(active ? COLORS.amber : 0xadb5bd, active ? 0.88 : 0.52);
+    tg.fillCircle(tx, ty, thumbR);
+    tg.lineStyle(2, active ? 0xfff4e0 : 0xffffff, active ? 0.92 : 0.48);
+    tg.strokeCircle(tx, ty, thumbR);
+    tg.fillStyle(0xffffff, active ? 0.22 : 0.1);
+    tg.fillCircle(tx - thumbR * 0.22, ty - thumbR * 0.22, thumbR * 0.32);
+  }
+
+  _drawRightStick(force = false) {
+    const aim = this.controller.getAimState();
+    const tx = roundHalf(aim.thumbX);
+    const ty = roundHalf(aim.thumbY);
+    const angleKey = aim.hasAim ? Math.round(aim.angle * 30) : 0;
+    const key = `${tx}|${ty}|${aim.active ? 1 : 0}|${aim.hasAim ? 1 : 0}|${aim.zone}|${angleKey}|${this.rightBaseRadius}`;
+    if (!force && key === this._rightRenderKey) return;
+    this._rightRenderKey = key;
+
+    const baseR = this.rightBaseRadius;
+    const dzR = this.rightMaxRadius * this.deadZone;
+    const fireR = this.rightMaxRadius * this.fireThreshold;
+    const thumbR = this.thumbRadius;
+    const isAim = aim.zone === 'aim';
+    const isFire = aim.zone === 'fire';
+    const active = aim.active;
+
+    const bg = this.rightBaseGfx;
+    bg.clear();
+
+    // Subtle crimson glow halo when in FIRE zone
+    if (isFire) {
+      bg.fillStyle(0xff4d4d, 0.16);
+      bg.fillCircle(0, 0, baseR + 12);
+      bg.fillStyle(0xff4d4d, 0.2);
+      bg.fillCircle(0, 0, baseR + 6);
+    } else {
+      bg.fillStyle(0x000000, active ? 0.34 : 0.24);
+      bg.fillCircle(0, 2, baseR + 4);
+    }
+
+    // Charcoal circular base
+    bg.fillStyle(0x0c0e14, isFire ? 0.72 : active ? 0.62 : 0.46);
+    bg.fillCircle(0, 0, baseR);
+
+    // Subtle tinted ring wash when aiming/firing
+    if (isFire) {
+      bg.fillStyle(0x7a1616, 0.22);
+      bg.fillCircle(0, 0, baseR);
+    } else if (isAim) {
+      bg.fillStyle(COLORS.amber, 0.08);
+      bg.fillCircle(0, 0, fireR);
+    }
+
+    // Outer boundary ring
+    const outerColor = isFire ? 0xff4d4d : isAim ? COLORS.amber : COLORS.steel;
+    bg.lineStyle(isFire ? 2.8 : active ? 2.2 : 1.8, outerColor, isFire ? 0.96 : active ? 0.88 : 0.56);
+    bg.strokeCircle(0, 0, baseR);
+
+    // Prominent firing-threshold ring (0.62 * rightMaxRadius)
+    const fireRingColor = isFire ? 0xff4d4d : isAim ? 0xff8787 : 0xc92a2a;
+    bg.lineStyle(isFire ? 2.8 : isAim ? 2 : 1.6, fireRingColor, isFire ? 0.98 : isAim ? 0.66 : 0.42);
+    bg.strokeCircle(0, 0, fireR);
+
+    // Faint inner AIM guide ring
+    const aimGuideR = (dzR + fireR) * 0.5;
+    bg.lineStyle(1, isAim ? COLORS.amber : COLORS.steel, isAim ? 0.42 : 0.16);
+    bg.strokeCircle(0, 0, aimGuideR);
+
+    // Dead-zone center dot
+    bg.fillStyle(active ? outerColor : COLORS.steel, active ? 0.34 : 0.24);
+    bg.fillCircle(0, 0, Math.max(4, dzR));
+
+    // Directional aim tick on outer rim when aiming/firing
+    if (aim.hasAim) {
+      const a = aim.angle;
+      const tipX = Math.cos(a) * (baseR + 4);
+      const tipY = Math.sin(a) * (baseR + 4);
+      const perpX = -Math.sin(a) * 5;
+      const perpY = Math.cos(a) * 5;
+      const baseX = Math.cos(a) * (baseR - 5);
+      const baseY = Math.sin(a) * (baseR - 5);
+      bg.fillStyle(isFire ? 0xff4d4d : COLORS.amber, 0.96);
+      bg.beginPath();
+      bg.moveTo(tipX, tipY);
+      bg.lineTo(baseX + perpX, baseY + perpY);
+      bg.lineTo(baseX - perpX, baseY - perpY);
+      bg.closePath();
+      bg.fillPath();
+    }
+
+    // Thumb knob color shift: steel (idle) -> amber (AIM) -> bright crimson (FIRE)
+    const knobFill = isFire ? 0xff4d4d : isAim ? COLORS.amber : 0xadb5bd;
+    const knobRim = isFire ? 0xffe3e3 : isAim ? 0xfff4e0 : 0xffffff;
+    const knobAlpha = isFire ? 0.95 : isAim ? 0.9 : active ? 0.72 : 0.52;
+
+    const tg = this.rightThumbGfx;
+    tg.clear();
+    if (isFire) {
+      tg.fillStyle(0xff4d4d, 0.28);
+      tg.fillCircle(tx, ty, thumbR + 6);
+    }
+    tg.fillStyle(0x000000, 0.38);
+    tg.fillCircle(tx, ty + 2, thumbR + 1);
+    tg.fillStyle(knobFill, knobAlpha);
+    tg.fillCircle(tx, ty, thumbR);
+    tg.lineStyle(2, knobRim, active ? 0.95 : 0.48);
+    tg.strokeCircle(tx, ty, thumbR);
+    tg.fillStyle(0xffffff, isFire ? 0.28 : active ? 0.2 : 0.1);
+    tg.fillCircle(tx - thumbR * 0.22, ty - thumbR * 0.22, thumbR * 0.32);
+
+    // Compact status badge above right stick (reflects twin-stick state only, never desktop AUTO mode)
+    const badgeY = -(baseR + 16);
+    const label = isFire ? 'FIRE' : isAim ? 'AIM' : 'AIM / FIRE';
+    const textColor = isFire ? '#ffe3e3' : isAim ? COLORS.amberHex : '#9aa0a6';
+    const pillBorder = isFire ? 0xff4d4d : isAim ? COLORS.amber : COLORS.steel;
+    const pillFill = isFire ? 0x5c1010 : isAim ? 0x3b2606 : 0x0c0e14;
+    const pillW = isFire || isAim ? 48 : 74;
+    const pillH = 18;
+
+    this.rightBadgeTxt.setText(label);
+    this.rightBadgeTxt.setColor(textColor);
+    this.rightBadgeTxt.setPosition(0, badgeY);
+    this.rightBadgeTxt.setAlpha(isFire || isAim ? 1 : 0.72);
+
+    const bb = this.rightBadgeBg;
+    bb.clear();
+    bb.fillStyle(pillFill, isFire || isAim ? 0.92 : 0.62);
+    bb.fillRoundedRect(-pillW / 2, badgeY - pillH / 2, pillW, pillH, 9);
+    bb.lineStyle(isFire ? 1.6 : 1, pillBorder, isFire || isAim ? 0.92 : 0.42);
+    bb.strokeRoundedRect(-pillW / 2, badgeY - pillH / 2, pillW, pillH, 9);
+  }
+
+  _flashActionButton(key, btn) {
+    if (this._btnTimers[key]) {
+      this._btnTimers[key].remove(false);
+      this._btnTimers[key] = null;
+    }
+    btn.draw(true);
+    btn.container.setScale(0.92);
+    if (this.scene?.time?.delayedCall) {
+      this._btnTimers[key] = this.scene.time.delayedCall(120, () => {
+        this._btnTimers[key] = null;
+        if (this._destroyed || !btn?.draw || !btn?.container?.scene) return;
+        btn.draw(false);
+        btn.container.setScale(1);
+      });
+    }
+  }
+
+  _clearTimers() {
+    for (const key of ['reload', 'swap']) {
+      if (this._btnTimers[key]) {
+        this._btnTimers[key].remove(false);
+        this._btnTimers[key] = null;
+      }
+    }
+  }
+
+  _hitBtn(btn, px, py, slop = BUTTON_HIT_SLOP) {
+    const d = Math.hypot(px - btn.pos.x, py - btn.pos.y);
+    return d <= btn.radius + slop;
   }
 
   _bindEvents() {
     this._onPointerDown = (pointer) => {
-      if (!this.visible || !this.enabled) return;
-
+      if (!this.visible || !this.enabled || this._destroyed) return;
       const px = pointer.x;
       const py = pointer.y;
 
+      // Never intercept HUD controls (Pause, Mute, Mode, Weapon card)
+      if (this.isBlockedPoint(px, py)) return;
+
       // Check action buttons first (with generous touch slop)
-      if (this._hitBtn(this.fireBtn, px, py, 14)) {
-        this.firePointerId = pointer.id;
-        this.firePressed = true;
-        this.fireBtn.draw(true, false);
-        this.fireBtn.container.setScale(0.94);
-        return;
-      }
-
-      if (this._hitBtn(this.reloadBtn, px, py, 12)) {
+      if (this._hitBtn(this.reloadBtn, px, py, BUTTON_HIT_SLOP)) {
+        this._btnPointerIds.add(pointer.id);
         this.reloadQueued = true;
-        this.reloadBtn.draw(true, false);
-        this.scene.time.delayedCall(120, () => {
-          if (this.reloadBtn?.draw) this.reloadBtn.draw(false, false);
-        });
+        this._flashActionButton('reload', this.reloadBtn);
         return;
       }
-
-      if (this._hitBtn(this.swapBtn, px, py, 12)) {
+      if (this._hitBtn(this.swapBtn, px, py, BUTTON_HIT_SLOP)) {
+        this._btnPointerIds.add(pointer.id);
         this.switchQueued = true;
-        this.swapBtn.draw(true, false);
-        this.scene.time.delayedCall(120, () => {
-          if (this.swapBtn?.draw) this.swapBtn.draw(false, false);
-        });
+        this._flashActionButton('swap', this.swapBtn);
         return;
       }
 
-      // Check joystick zone (bottom-left half of screen)
-      const distJoy = Phaser.Math.Distance.Between(px, py, this.joyOrigin.x, this.joyOrigin.y);
-      if (this.joyPointerId === null && (distJoy <= this.baseRadius * 1.9 || (px < this.scene.scale.width * 0.45 && py > this.scene.scale.height * 0.52))) {
-        this.joyPointerId = pointer.id;
-        this._updateJoyFromPointer(px, py);
+      const assigned = this.controller.onPointerDown(pointer.id, px, py, false);
+      if (assigned === 'left') {
+        this._drawLeftStick();
+      } else if (assigned === 'right') {
+        this._drawRightStick();
       }
     };
 
     this._onPointerMove = (pointer) => {
-      if (!this.visible || !this.enabled) return;
-      if (pointer.id === this.joyPointerId) {
-        this._updateJoyFromPointer(pointer.x, pointer.y);
+      if (!this.visible || !this.enabled || this._destroyed) return;
+      const updated = this.controller.onPointerMove(pointer.id, pointer.x, pointer.y);
+      if (updated === 'left') {
+        this._drawLeftStick();
+      } else if (updated === 'right') {
+        this._drawRightStick();
       }
     };
 
     this._onPointerUp = (pointer) => {
-      if (pointer.id === this.joyPointerId) {
-        this.joyPointerId = null;
-        this.moveVec.x = 0;
-        this.moveVec.y = 0;
-        this._drawJoystick(0, 0, false);
-      }
-      if (pointer.id === this.firePointerId) {
-        this.firePointerId = null;
-        this.firePressed = false;
-        this.fireBtn.draw(false, this.isAutoMode);
-        this.fireBtn.container.setScale(1);
+      this._btnPointerIds.delete(pointer.id);
+      const released = this.controller.onPointerUp(pointer.id);
+      if (released === 'left') {
+        this._drawLeftStick();
+      } else if (released === 'right') {
+        this._drawRightStick();
       }
     };
 
-    this.scene.input.on('pointerdown', this._onPointerDown);
-    this.scene.input.on('pointermove', this._onPointerMove);
-    this.scene.input.on('pointerup', this._onPointerUp);
-    this.scene.input.on('pointerupoutside', this._onPointerUp);
-  }
+    this._onPointerCancel = (pointer) => {
+      this._btnPointerIds.delete(pointer.id);
+      const released = this.controller.onPointerCancel(pointer.id);
+      if (released === 'left') {
+        this._drawLeftStick();
+      } else if (released === 'right') {
+        this._drawRightStick();
+      }
+    };
 
-  _hitBtn(btn, px, py, slop = 10) {
-    const d = Phaser.Math.Distance.Between(px, py, btn.pos.x, btn.pos.y);
-    return d <= btn.radius + slop;
-  }
+    this._onInterrupt = () => {
+      this.resetAll();
+    };
 
-  _updateJoyFromPointer(px, py) {
-    const dx = px - this.joyOrigin.x;
-    const dy = py - this.joyOrigin.y;
-    const dist = Math.hypot(dx, dy);
-    const clamped = Math.min(this.maxDist, dist);
-    const angle = Math.atan2(dy, dx);
-    const tx = Math.cos(angle) * clamped;
-    const ty = Math.sin(angle) * clamped;
+    this._onVisibilityChange = () => {
+      if (typeof document !== 'undefined' && document.hidden) {
+        this.resetAll();
+      }
+    };
 
-    this.moveVec.x = dist > 6 ? tx / this.maxDist : 0;
-    this.moveVec.y = dist > 6 ? ty / this.maxDist : 0;
-    this._drawJoystick(tx, ty, true);
+    if (this.scene?.input) {
+      this.scene.input.on('pointerdown', this._onPointerDown);
+      this.scene.input.on('pointermove', this._onPointerMove);
+      this.scene.input.on('pointerup', this._onPointerUp);
+      this.scene.input.on('pointerupoutside', this._onPointerUp);
+      this.scene.input.on('pointercancel', this._onPointerCancel);
+      this.scene.input.on('gameout', this._onInterrupt);
+    }
+
+    if (typeof window !== 'undefined') {
+      window.addEventListener('blur', this._onInterrupt);
+    }
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', this._onVisibilityChange);
+    }
   }
 
   setFireButtonMode(isAuto) {
+    // Kept for caller compatibility; twin-stick badge intentionally reflects stick state only.
     this.isAutoMode = Boolean(isAuto);
-    this.fireBtn.txt.setText(this.isAutoMode ? 'AUTO' : 'FIRE');
-    this.fireBtn.draw(this.firePressed, this.isAutoMode);
   }
 
   setVisible(val) {
     this.visible = Boolean(val);
     this.root.setVisible(this.visible);
+    this.controller.setEnabled(this.visible && this.enabled);
     if (!this.visible) {
-      this.joyPointerId = null;
-      this.firePointerId = null;
-      this.firePressed = false;
-      this.moveVec.x = 0;
-      this.moveVec.y = 0;
+      this.resetAll();
     }
   }
 
@@ -211,60 +488,121 @@ export class VirtualJoystick {
     return this.visible;
   }
 
+  resetAll() {
+    this._clearTimers();
+    this._btnPointerIds.clear();
+    this.reloadQueued = false;
+    this.switchQueued = false;
+    this.controller.resetAll();
+    if (!this._destroyed) {
+      for (const btn of [this.reloadBtn, this.swapBtn]) {
+        if (btn?.draw && btn?.container?.scene) {
+          btn.draw(false);
+          btn.container.setScale(1);
+        }
+      }
+      if (this.leftBaseGfx?.scene && this.rightBaseGfx?.scene) {
+        this._drawLeftStick();
+        this._drawRightStick();
+      }
+    }
+  }
+
   resize(layoutOrWidth, maybeHeight) {
-    let width = this.scene.scale.width;
-    let height = this.scene.scale.height;
+    let width = this.scene.scale?.width ?? this.vpWidth;
+    let height = this.scene.scale?.height ?? this.vpHeight;
+    let safeArea = this.safeAreaOverride;
+
     if (typeof layoutOrWidth === 'object' && layoutOrWidth !== null) {
       width = layoutOrWidth.width ?? width;
       height = layoutOrWidth.height ?? height;
+      if (layoutOrWidth.safeArea) {
+        safeArea = layoutOrWidth.safeArea;
+      }
     } else if (typeof layoutOrWidth === 'number') {
       width = layoutOrWidth;
       height = typeof maybeHeight === 'number' ? maybeHeight : height;
     }
 
-    const shouldShow = this.forceShow || isTouchDevice(this.scene) || isCompactViewport(width, height);
+    this.vpWidth = width;
+    this.vpHeight = height;
+
+    const insets = safeArea || getSafeAreaInsets();
+    const layout = computeTwinStickLayout(width, height, insets);
+
+    // Show on touch devices, forced mode, or genuine phone-sized viewports.
+    // Keep completely hidden on desktop mouse viewports (including narrow desktop windows).
+    const isNarrowViewport = isCompactViewport(width, height);
+    const shouldShow = this.forceShow || isTouchDevice(this.scene) || isNarrowViewport;
+
+    this.leftMaxRadius = layout.leftMaxRadius;
+    this.rightMaxRadius = layout.rightMaxRadius;
+    this.leftBaseRadius = layout.leftBaseRadius;
+    this.rightBaseRadius = layout.rightBaseRadius;
+    this.thumbRadius = layout.thumbRadius;
+
+    this.controller.setLayout({
+      width,
+      height,
+      leftOrigin: layout.leftOrigin,
+      rightOrigin: layout.rightOrigin,
+      leftMaxRadius: this.leftMaxRadius,
+      rightMaxRadius: this.rightMaxRadius,
+      deadZone: this.deadZone,
+      fireThreshold: this.fireThreshold
+    });
+
+    this.leftContainer.setPosition(layout.leftOrigin.x, layout.leftOrigin.y);
+    this.rightContainer.setPosition(layout.rightOrigin.x, layout.rightOrigin.y);
+
+    // Shared non-overlapping RLD & SWAP geometry (matches HUD weapon card placement)
+    this._updateButtonVisual(this.reloadBtn, layout.btnRadius);
+    this._updateButtonVisual(this.swapBtn, layout.btnRadius);
+
+    this.reloadBtn.pos = { x: layout.reloadBtn.x, y: layout.reloadBtn.y };
+    this.reloadBtn.container.setPosition(layout.reloadBtn.x, layout.reloadBtn.y);
+
+    this.swapBtn.pos = { x: layout.swapBtn.x, y: layout.swapBtn.y };
+    this.swapBtn.container.setPosition(layout.swapBtn.x, layout.swapBtn.y);
+
     this.setVisible(shouldShow);
+    this._drawLeftStick(true);
+    this._drawRightStick(true);
+  }
 
-    const compact = width < 520;
-    this.baseRadius = compact ? 50 : 58;
-    this.thumbRadius = compact ? 22 : 25;
-    this.maxDist = compact ? 38 : 44;
+  isPointOverControls(x, y) {
+    if (!this.visible || !Number.isFinite(x) || !Number.isFinite(y)) return false;
 
-    const padX = compact ? 24 : 34;
-    const padY = compact ? 28 : 34;
+    if (this._hitBtn(this.reloadBtn, x, y, BUTTON_HIT_SLOP)) return true;
+    if (this._hitBtn(this.swapBtn, x, y, BUTTON_HIT_SLOP)) return true;
 
-    this.joyOrigin = {
-      x: padX + this.baseRadius,
-      y: height - padY - this.baseRadius
-    };
-    this.joyContainer.setPosition(this.joyOrigin.x, this.joyOrigin.y);
-    this._drawJoystick(0, 0, this.joyPointerId !== null);
+    const dl = Math.hypot(x - this.controller.leftOrigin.x, y - this.controller.leftOrigin.y);
+    if (dl <= this.leftBaseRadius + 18) return true;
 
-    // Fire button bottom-right corner
-    const fireX = width - padX - this.fireBtn.radius - 4;
-    const fireY = height - padY - this.fireBtn.radius - 4;
-    this.fireBtn.pos = { x: fireX, y: fireY };
-    this.fireBtn.container.setPosition(fireX, fireY);
+    const dr = Math.hypot(x - this.controller.rightOrigin.x, y - this.controller.rightOrigin.y);
+    if (dr <= this.rightBaseRadius + 22) return true;
 
-    // Reload button above-left of fire
-    const rldX = fireX - (compact ? 66 : 76);
-    const rldY = fireY + (compact ? 8 : 6);
-    this.reloadBtn.pos = { x: rldX, y: rldY };
-    this.reloadBtn.container.setPosition(rldX, rldY);
-
-    // Swap weapon button above fire
-    const swapX = fireX - (compact ? 14 : 18);
-    const swapY = fireY - (compact ? 74 : 84);
-    this.swapBtn.pos = { x: swapX, y: swapY };
-    this.swapBtn.container.setPosition(swapX, swapY);
+    return false;
   }
 
   getMoveVector() {
-    return { x: this.moveVec.x, y: this.moveVec.y };
+    return this.controller.getMoveVector();
+  }
+
+  getAimState() {
+    return this.controller.getAimState();
   }
 
   isFirePressed() {
-    return Boolean(this.firePressed);
+    return Boolean(this.controller.getAimState().firing);
+  }
+
+  isAimActive() {
+    return Boolean(this.controller.getAimState().hasAim);
+  }
+
+  isConsumingPointer(id) {
+    return this.controller.isConsumingPointer(id) || this._btnPointerIds.has(id);
   }
 
   consumeReload() {
@@ -284,12 +622,29 @@ export class VirtualJoystick {
   }
 
   destroy() {
+    this._destroyed = true;
+    this._clearTimers();
+    this._btnPointerIds.clear();
+    this.controller.resetAll();
+
     if (this.scene?.input) {
       this.scene.input.off('pointerdown', this._onPointerDown);
       this.scene.input.off('pointermove', this._onPointerMove);
       this.scene.input.off('pointerup', this._onPointerUp);
       this.scene.input.off('pointerupoutside', this._onPointerUp);
+      this.scene.input.off('pointercancel', this._onPointerCancel);
+      this.scene.input.off('gameout', this._onInterrupt);
     }
-    this.root.destroy(true);
+
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('blur', this._onInterrupt);
+    }
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', this._onVisibilityChange);
+    }
+
+    if (this.root) {
+      this.root.destroy(true);
+    }
   }
 }

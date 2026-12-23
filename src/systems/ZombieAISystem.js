@@ -314,7 +314,10 @@ export function findCursorTarget(
 }
 
 /**
- * Resolves aim angle, hovered target, and firing intent for both 'auto' and 'manual' shooting modes.
+ * Resolves aim angle, hovered target, and firing intent for desktop ('auto' / 'manual')
+ * and mobile twin-stick control modes without duplicating weapon logic.
+ * When `twinStick` is provided and `twinStick.active === true`, the right joystick directly
+ * drives aim direction and outer-zone firing (never using proximity auto-aim or mouse coords).
  * Returns { aimAngle, target, wantsFire, canAttemptFire }.
  */
 export function resolveShootingIntent({
@@ -329,11 +332,21 @@ export function resolveShootingIntent({
   firePressed = false,
   hasAmmo = false,
   isReloading = false,
-  hoverPadding = 16
+  hoverPadding = 16,
+  twinStick = null,
+  fallbackAngle = 0
 } = {}) {
+  // Mobile Twin-Stick mode: right joystick inner zone aims only, outer zone aims + fires
+  if (twinStick && twinStick.active) {
+    const aimAngle = twinStick.hasAim ? twinStick.angle : fallbackAngle;
+    const wantsFire = Boolean(twinStick.hasAim && twinStick.firing);
+    const canAttemptFire = wantsFire && Boolean(hasAmmo) && !isReloading;
+    return { aimAngle, target: null, wantsFire, canAttemptFire };
+  }
+
   const aimAngle = cursorWorldPos && playerPos
     ? Math.atan2(cursorWorldPos.y - playerPos.y, cursorWorldPos.x - playerPos.x)
-    : 0;
+    : fallbackAngle;
 
   let target = null;
   let wantsFire = false;

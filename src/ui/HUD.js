@@ -1,4 +1,5 @@
 import { COLORS, FONTS, PICKUPS, WEAPONS } from '../config.js';
+import { computeTwinStickLayout, readSafeAreaInsets } from '../utils/mobileLayout.js';
 import {
   createIconButton,
   drawPanel,
@@ -8,8 +9,39 @@ import {
   isTouchDevice
 } from './MenuUI.js';
 
+const ROTATE_TIP_STORAGE_KEY = 'ss_rotate_tip_dismissed';
+let rotateTipDismissedSession = false;
+
+function isRotateTipDismissed() {
+  if (rotateTipDismissedSession) return true;
+  try {
+    if (typeof window !== 'undefined' && window.sessionStorage) {
+      if (window.sessionStorage.getItem(ROTATE_TIP_STORAGE_KEY) === '1') {
+        rotateTipDismissedSession = true;
+        return true;
+      }
+    }
+  } catch {
+    // Ignore storage access errors in restricted webviews
+  }
+  return false;
+}
+
+function dismissRotateTip() {
+  rotateTipDismissedSession = true;
+  try {
+    if (typeof window !== 'undefined' && window.sessionStorage) {
+      window.sessionStorage.setItem(ROTATE_TIP_STORAGE_KEY, '1');
+    }
+  } catch {
+    // Ignore storage access errors
+  }
+}
+
 /**
  * Non-blocking dark survival HUD pinned to viewport coordinates.
+ * Supports responsive Touch Landscape, Touch Portrait, and Desktop layouts
+ * with safe-area cutout/notch inset handling.
  * Always draws Graphics backgrounds BEFORE adding text labels.
  */
 export class HUD {
@@ -20,6 +52,21 @@ export class HUD {
     this.trailingHpRatio = 1;
     this.damageFlashAlpha = 0;
     this.reducedEffects = false;
+    this.layoutMode = 'desktop';
+    this.insets = { top: 0, right: 0, bottom: 0, left: 0 };
+    this._bannerTimer = null;
+    this._lastModeKey = '';
+    this._lastHpBarKey = '';
+    this._lastHpText = '';
+    this._lastBossBarKey = '';
+    this._buffStackDown = false;
+    this._buffCompact = false;
+    this._buffStep = 34;
+    this._trBounds = null;
+    this._blBounds = null;
+    this._rotateTipBounds = null;
+    this._rotateTipNormalY = 0;
+    this._rotateTipBossY = 0;
 
     this.root = scene.add.container(0, 0);
     this.root.setScrollFactor(0);
@@ -32,12 +79,17 @@ export class HUD {
 
     this._buildTopLeft();
     this._buildTopCenter();
+    this._buildRotateTip();
     this._buildTopRight();
     this._buildBottomLeft();
     this._buildBottomRight();
     this._buildBanner();
 
     this.resize(scene.scale.width, scene.scale.height);
+  }
+
+  _readSafeInsets() {
+    return readSafeAreaInsets();
   }
 
   _buildTopLeft() {
@@ -146,10 +198,43 @@ export class HUD {
     this.root.add(this.tcContainer);
   }
 
+  _buildRotateTip() {
+    this.rotateTipContainer = this.scene.add.container(0, 0);
+    this.rotateTipBg = this.scene.add.graphics();
+    this.rotateTipContainer.add(this.rotateTipBg);
+
+    this.rotateTipText = this.scene.add.text(-12, 0, 'ROTATE FOR BEST TWIN-STICK VIEW', {
+      fontFamily: FONTS.display,
+      fontSize: '10px',
+      fontStyle: 'bold',
+      color: COLORS.amberHex,
+      letterSpacing: 0.7
+    }).setOrigin(0.5);
+    this.rotateTipContainer.add(this.rotateTipText);
+
+    this.rotateTipClose = this.scene.add.text(0, -0.5, '×', {
+      fontFamily: FONTS.body,
+      fontSize: '16px',
+      fontStyle: 'bold',
+      color: COLORS.boneHex
+    }).setOrigin(0.5);
+    this.rotateTipContainer.add(this.rotateTipClose);
+
+    this.rotateTipHit = this.scene.add.zone(0, 0, 34, 30).setScrollFactor(0).setInteractive({ useHandCursor: true });
+    this.rotateTipHit.on('pointerup', () => {
+      dismissRotateTip();
+      this.rotateTipContainer.setVisible(false);
+    });
+    this.rotateTipContainer.add(this.rotateTipHit);
+    this.rotateTipContainer.setVisible(false);
+
+    this.root.add(this.rotateTipContainer);
+  }
+
   _buildTopRight() {
     this.trContainer = this.scene.add.container(0, 0);
 
-    // Shooting mode badge (MANUAL / AUTO) — clickable toggle
+    // Shooting mode badge (MANUAL / AUTO) — clickable toggle (min 40px tall touch target)
     this.modeContainer = this.scene.add.container(0, 0);
     this.modeBg = this.scene.add.graphics();
     this.modeContainer.add(this.modeBg);
@@ -161,7 +246,7 @@ export class HUD {
       letterSpacing: 1
     }).setOrigin(0.5);
     this.modeContainer.add(this.modeText);
-    this.modeHit = this.scene.add.zone(0, 0, 78, 36).setScrollFactor(0).setInteractive({ useHandCursor: true });
+    this.modeHit = this.scene.add.zone(0, 0, 78, 40).setScrollFactor(0).setInteractive({ useHandCursor: true });
     this.modeHit.on('pointerup', () => {
       if (typeof this.callbacks.onToggleShootingMode === 'function') {
         this.callbacks.onToggleShootingMode();
@@ -173,7 +258,7 @@ export class HUD {
     this.muteBtn = createIconButton(this.scene, {
       x: 0,
       y: 0,
-      size: 38,
+      size: 40,
       icon: 'icon_sound_on',
       glyph: '♪',
       onClick: () => {
@@ -187,7 +272,7 @@ export class HUD {
     this.pauseBtn = createIconButton(this.scene, {
       x: 0,
       y: 0,
-      size: 38,
+      size: 40,
       icon: 'icon_pause',
       glyph: 'II',
       onClick: () => {
@@ -302,7 +387,19 @@ export class HUD {
       c.setVisible(false);
 
       this.brContainer.add(c);
-      this.buffNodes[def.key] = { container: c, bg, bar, secText, def, maxDuration: PICKUPS[def.key]?.durationMs || 10000 };
+      this.buffNodes[def.key] = {
+        container: c,
+        bg,
+        bar,
+        icon,
+        label,
+        secText,
+        def,
+        maxDuration: PICKUPS[def.key]?.durationMs || 10000,
+        lastBgKey: '',
+        lastBarKey: '',
+        lastSecText: ''
+      };
     }
 
     this.root.add(this.brContainer);
@@ -335,10 +432,21 @@ export class HUD {
 
   showBanner(title, subtitle = '', colorHex = COLORS.amberHex, durationMs = 2000) {
     if (!this.bannerContainer?.scene) return;
+    if (this._bannerTimer) {
+      this._bannerTimer.remove(false);
+      this._bannerTimer = null;
+    }
     this.scene.tweens.killTweensOf(this.bannerContainer);
 
-    const w = Math.min(this.scene.scale.width - 36, 420);
-    const h = subtitle ? 74 : 52;
+    const safeTop = this.insets?.top || 0;
+    const safeLeft = this.insets?.left || 0;
+    const safeRight = this.insets?.right || 0;
+    const vpW = this.scene.scale.width;
+    const vpH = this.scene.scale.height;
+    const isLandscape = this.layoutMode === 'touch-landscape';
+
+    const w = Math.min(vpW - safeLeft - safeRight - 36, isLandscape ? 360 : 420);
+    const h = subtitle ? (isLandscape ? 64 : 74) : (isLandscape ? 46 : 52);
     const borderCol = Phaser.Display.Color.HexStringToColor(colorHex).color || COLORS.amber;
 
     this.bannerBg.clear();
@@ -348,13 +456,18 @@ export class HUD {
     this.bannerBg.fillRect(-w / 2 + 12, -h / 2, w - 24, 3);
     this.bannerBg.fillRect(-w / 2 + 12, h / 2 - 3, w - 24, 3);
 
+    this.bannerTitle.setFontSize(isLandscape ? '24px' : '30px');
     this.bannerTitle.setText(String(title).toUpperCase());
     this.bannerTitle.setColor(colorHex);
-    this.bannerTitle.setY(subtitle ? -10 : 0);
+    this.bannerTitle.setY(subtitle ? (isLandscape ? -8 : -10) : 0);
+    this.bannerSub.setFontSize(isLandscape ? '11px' : '13px');
     this.bannerSub.setText(subtitle ? String(subtitle).toUpperCase() : '');
     this.bannerSub.setVisible(Boolean(subtitle));
 
-    this.bannerContainer.setPosition(this.scene.scale.width / 2, Math.max(132, this.scene.scale.height * 0.24));
+    const bannerY = isLandscape
+      ? Math.max(safeTop + 128, vpH * 0.34)
+      : Math.max(safeTop + 132, vpH * 0.24);
+    this.bannerContainer.setPosition(vpW / 2, bannerY);
     this.bannerContainer.setVisible(true);
     this.bannerContainer.setAlpha(0);
     this.bannerContainer.setScale(0.92);
@@ -366,7 +479,9 @@ export class HUD {
       duration: 200,
       ease: 'Cubic.easeOut',
       onComplete: () => {
-        this.scene.time.delayedCall(durationMs, () => {
+        if (!this.bannerContainer?.scene) return;
+        this._bannerTimer = this.scene.time.delayedCall(durationMs, () => {
+          this._bannerTimer = null;
           if (!this.bannerContainer?.scene) return;
           this.scene.tweens.add({
             targets: this.bannerContainer,
@@ -394,20 +509,53 @@ export class HUD {
   resize(width, height) {
     this.vpWidth = width;
     this.vpHeight = height;
-    this.compact = isCompactViewport(width, height);
-    const touch = isTouchDevice(this.scene) || this.compact;
-    const pad = this.compact ? 10 : 16;
+    this.insets = this._readSafeInsets();
+    const { top: safeTop, right: safeRight, bottom: safeBottom, left: safeLeft } = this.insets;
+    const availW = Math.max(240, width - safeLeft - safeRight);
 
-    // Top-left panel
-    this.tlContainer.setPosition(pad, pad);
-    this.hpBarW = this.compact ? Math.min(140, Math.floor(width * 0.36)) : 196;
-    this.hpBarH = this.compact ? 18 : 22;
+    const isTouch = isTouchDevice(this.scene) || isCompactViewport(width, height);
+    const isTouchLandscape = isTouch && width >= height;
+    const isTouchPortrait = isTouch && height > width;
+    this.layoutMode = isTouchLandscape ? 'touch-landscape' : isTouchPortrait ? 'touch-portrait' : 'desktop';
+    this.compact = isTouchLandscape || isTouchPortrait;
 
-    const pillH = 24;
-    const pillY = this.hpBarH + 14;
+    // Reset dirty-check caches so layout geometry redraws cleanly
+    this._lastModeKey = '';
+    this._lastHpBarKey = '';
+    this._lastBossBarKey = '';
+    for (const node of Object.values(this.buffNodes)) {
+      node.lastBgKey = '';
+      node.lastBarKey = '';
+    }
+    for (const slot of this.slotItems) {
+      slot.lastKey = '';
+    }
+
+    const padX = this.compact ? 10 : 16;
+    const padY = isTouchLandscape ? 8 : (this.compact ? 10 : 16);
+
+    // ── Top-Left: HP Bar + Coins & Kills pills ──
+    const tlX = safeLeft + padX;
+    const tlY = safeTop + padY;
+    this.tlContainer.setPosition(tlX, tlY);
+
+    if (isTouchLandscape) {
+      this.hpBarW = Math.min(138, Math.floor(availW * 0.22));
+      this.hpBarH = 17;
+    } else if (isTouchPortrait) {
+      this.hpBarW = Math.min(152, Math.floor(availW * 0.42));
+      this.hpBarH = 18;
+    } else {
+      this.hpBarW = 196;
+      this.hpBarH = 22;
+    }
+
+    const pillH = isTouchLandscape ? 21 : (isTouchPortrait ? 23 : 24);
+    const pillY = this.hpBarH + (isTouchLandscape ? 11 : (isTouchPortrait ? 12 : 14));
     const pillW = Math.floor((this.hpBarW - 6) / 2);
+    const tlH = pillY + pillH + (this.compact ? 6 : 7);
 
-    drawPanel(this.tlBg, 0, 0, this.hpBarW + 12, pillY + pillH + 7, COLORS.steel, 8, 0x111419, 0.88, 0.6, 1.2);
+    drawPanel(this.tlBg, 0, 0, this.hpBarW + 12, tlH, COLORS.steel, 8, 0x111419, 0.88, 0.6, 1.2);
     if (this.hpIcon) this.hpIcon.setPosition(15, 6 + this.hpBarH / 2);
     this.hpText.setPosition(6 + this.hpBarW / 2 + (this.hpIcon ? 6 : 0), 6 + this.hpBarH / 2);
     this.hpText.setFontSize(this.compact ? '11px' : '13px');
@@ -423,56 +571,183 @@ export class HUD {
     this.killsText.setPosition(kX + (this.killsIcon ? 24 : 10), pillY + pillH / 2);
     this.killsText.setFontSize(this.compact ? '12px' : '13px');
 
-    // Top-center wave pill
-    const waveW = this.compact ? 116 : 154;
-    const waveH = this.compact ? 42 : 48;
-    const tcY = this.compact ? pad + waveH / 2 + 64 : pad + waveH / 2;
-    this.tcContainer.setPosition(width / 2, tcY);
+    // ── Top-Center: Wave Indicator + Boss HP Bar ──
+    const waveW = isTouchLandscape ? 128 : (isTouchPortrait ? 128 : 154);
+    const waveH = isTouchLandscape ? 38 : (isTouchPortrait ? 40 : 48);
+    const tcX = Math.round(width / 2);
+    const tcY = isTouchPortrait
+      ? tlY + tlH + 8 + Math.round(waveH / 2)
+      : safeTop + padY + Math.round(waveH / 2);
+    this.tcContainer.setPosition(tcX, tcY);
     drawPanel(this.waveBg, -waveW / 2, -waveH / 2, waveW, waveH, COLORS.amber, 8, 0x111419, 0.88, 0.72, 1.5);
-    this.waveTitleText.setFontSize(this.compact ? '15px' : '18px');
-    this.waveTitleText.setY(this.compact ? -7 : -8);
-    this.waveSubText.setY(this.compact ? 10 : 11);
+    this.waveTitleText.setFontSize(isTouchLandscape ? '14px' : (isTouchPortrait ? '15px' : '18px'));
+    this.waveTitleText.setY(isTouchLandscape ? -6 : (isTouchPortrait ? -7 : -8));
+    this.waveSubText.setFontSize(isTouchLandscape ? '10px' : '11px');
+    this.waveSubText.setY(isTouchLandscape ? 9 : (isTouchPortrait ? 10 : 11));
 
-    // Boss HP bar beneath wave indicator
-    this.bossBarW = Math.min(width - 36, this.compact ? 290 : 380);
-    this.bossContainer.setPosition(0, waveH / 2 + 30);
-    drawPanel(this.bossBg, -this.bossBarW / 2 - 10, -24, this.bossBarW + 20, 46, COLORS.danger, 8, 0x140b0e, 0.92, 0.88, 1.8);
+    // Boss HP bar directly beneath wave indicator
+    this.bossBarW = isTouchLandscape
+      ? Math.min(availW - 40, 260)
+      : isTouchPortrait
+        ? Math.min(availW - 36, 290)
+        : Math.min(availW - 36, 380);
+    const bossPanelH = isTouchLandscape ? 38 : (isTouchPortrait ? 42 : 46);
+    const bossOffsetY = Math.round(waveH / 2 + (isTouchLandscape ? 24 : 28));
+    this.bossContainer.setPosition(0, bossOffsetY);
+    drawPanel(
+      this.bossBg,
+      -this.bossBarW / 2 - 10,
+      -Math.round(bossPanelH / 2),
+      this.bossBarW + 20,
+      bossPanelH,
+      COLORS.danger,
+      8,
+      0x140b0e,
+      0.92,
+      0.88,
+      1.8
+    );
 
-    // Top-right controls
-    this.trContainer.setPosition(width - pad, pad);
-    this.pauseBtn.setPosition(-19, 19);
-    this.muteBtn.setPosition(-63, 19);
-    const modeW = this.compact ? 66 : 78;
+    // ── Rotate-to-Landscape Tip Pill (Touch Portrait only, dismissible) ──
+    const tipW = Math.min(availW - 28, 256);
+    const tipH = 26;
+    const waveBottom = tcY + Math.round(waveH / 2);
+    const bossBottom = tcY + bossOffsetY + Math.round(bossPanelH / 2);
+    this._rotateTipNormalY = waveBottom + 19;
+    this._rotateTipBossY = bossBottom + 18;
+    const tipY = this.bossContainer.visible ? this._rotateTipBossY : this._rotateTipNormalY;
+
+    this.rotateTipContainer.setPosition(tcX, tipY);
+    drawPanel(this.rotateTipBg, -tipW / 2, -tipH / 2, tipW, tipH, COLORS.amber, 13, 0x0f141d, 0.88, 0.65, 1.2);
+    this.rotateTipText.setPosition(-12, 0);
+    this.rotateTipClose.setPosition(tipW / 2 - 15, -0.5);
+    this.rotateTipHit.setPosition(tipW / 2 - 16, 0);
+    this.rotateTipHit.setSize(34, 30);
+    this.rotateTipContainer.setVisible(isTouchPortrait && !isRotateTipDismissed());
+    this._rotateTipBounds = {
+      left: tcX - tipW / 2 - 4,
+      right: tcX + tipW / 2 + 4,
+      top: tipY - tipH / 2 - 4,
+      bottom: tipY + tipH / 2 + 4
+    };
+
+    // ── Top-Right: MODE badge, MUTE, PAUSE (40×40 min touch targets) ──
+    const trX = width - safeRight - padX;
+    const trY = safeTop + padY;
+    const btnSize = 40;
+    const btnGap = 6;
+    this.trContainer.setPosition(trX, trY);
+    this.pauseBtn.setPosition(-btnSize / 2, btnSize / 2);
+    this.muteBtn.setPosition(-(btnSize + btnGap + btnSize / 2), btnSize / 2);
+    const modeW = isTouchPortrait ? 66 : (isTouchLandscape ? 72 : 78);
+    const modeH = 40;
     this.modeW = modeW;
-    this.modeContainer.setPosition(-88 - modeW / 2, 19);
-    this.modeHit.setSize(modeW, 38);
-    this._drawModeBadge(this.lastState.shootingMode || 'manual');
+    this.modeH = modeH;
+    const modeCenterX = -(btnSize * 2 + btnGap * 2 + modeW / 2);
+    this.modeContainer.setPosition(modeCenterX, btnSize / 2);
+    this.modeHit.setSize(modeW, modeH);
+    this._drawModeBadge(this.lastState.shootingMode || 'manual', true);
 
-    // Bottom-left weapon card (shifted higher on touch/mobile so joystick never overlaps)
-    const cardW = this.compact ? Math.min(182, Math.floor(width * 0.48)) : 234;
-    const cardH = this.compact ? 54 : 62;
+    this._trBounds = {
+      left: trX + modeCenterX - modeW / 2 - 4,
+      right: trX + 4,
+      top: trY - 4,
+      bottom: trY + btnSize + 4
+    };
+
+    // ── Weapon Card (`blContainer`) ──
+    const slotsVisible = !isTouch;
+    this.slotsContainer.setVisible(slotsVisible);
+
+    let cardW;
+    let cardH;
+    let blX;
+    let blY;
+
+    if (isTouchLandscape || isTouchPortrait) {
+      // Shared layout math guarantees zero overlap with SWAP/RLD hit bounds & twin joysticks
+      const shared = computeTwinStickLayout(width, height, {
+        top: safeTop,
+        right: safeRight,
+        bottom: safeBottom,
+        left: safeLeft
+      });
+      cardW = shared.weaponCard.w;
+      cardH = shared.weaponCard.h;
+      blX = shared.weaponCard.x;
+      blY = shared.weaponCard.y;
+    } else {
+      // Classic desktop bottom-left + clickable [1]-[5] slots
+      cardW = 234;
+      cardH = 62;
+      blX = safeLeft + padX;
+      blY = Math.round(height - safeBottom - padY - cardH);
+    }
+
     this.cardW = cardW;
     this.cardH = cardH;
-    const slotsVisible = !touch;
-    this.slotsContainer.setVisible(slotsVisible);
-    const blY = touch
-      ? height - (this.compact ? 166 : 186) - cardH
-      : height - pad - cardH;
-    this.blContainer.setPosition(pad, Math.max(120, blY));
+    this.blContainer.setPosition(blX, Math.max(120, blY));
 
     drawPanel(this.weaponBg, 0, 0, cardW, cardH, COLORS.steel, 8, 0x111419, 0.9, 0.72, 1.5);
-    this.weaponIcon.setPosition(this.compact ? 32 : 42, cardH / 2);
-    this.weaponNameText.setPosition(this.compact ? 58 : 78, 16);
-    this.weaponNameText.setFontSize(this.compact ? '11px' : '13px');
-    this.ammoText.setPosition(cardW - 12, cardH / 2 + 6);
-    this.ammoText.setFontSize(this.compact ? '16px' : '21px');
-    this.reloadLabel.setPosition(cardW / 2, cardH - 13);
+    if (isTouchLandscape) {
+      this.weaponIcon.setPosition(30, 23);
+      this.weaponNameText.setPosition(58, 13);
+      this.weaponNameText.setFontSize('11px');
+      this.ammoText.setPosition(cardW - 10, 24);
+      this.ammoText.setFontSize('18px');
+      this.reloadLabel.setOrigin(0, 0.5);
+      this.reloadLabel.setPosition(58, 33);
+      this.reloadLabel.setFontSize('9px');
+    } else if (isTouchPortrait) {
+      this.weaponIcon.setPosition(34, 27);
+      this.weaponNameText.setPosition(64, 16);
+      this.weaponNameText.setFontSize('12px');
+      this.ammoText.setPosition(cardW - 12, 28);
+      this.ammoText.setFontSize('18px');
+      this.reloadLabel.setOrigin(0, 0.5);
+      this.reloadLabel.setPosition(64, 37);
+      this.reloadLabel.setFontSize('10px');
+    } else {
+      this.weaponIcon.setPosition(42, cardH / 2);
+      this.weaponNameText.setPosition(78, 16);
+      this.weaponNameText.setFontSize('13px');
+      this.ammoText.setPosition(cardW - 12, cardH / 2 + 6);
+      this.ammoText.setFontSize('21px');
+      this.reloadLabel.setOrigin(0.5);
+      this.reloadLabel.setPosition(cardW / 2, cardH - 13);
+      this.reloadLabel.setFontSize('10px');
+    }
 
     this.slotsContainer.setPosition(18, -22);
 
-    // Bottom-right buff stack
-    const brY = touch ? height - (this.compact ? 196 : 210) : height - pad - 20;
-    this.brContainer.setPosition(width - pad - 56, brY);
+    const effectiveBlY = this.blContainer.y;
+    this._blBounds = {
+      left: blX - 4,
+      right: blX + (slotsVisible ? Math.max(cardW, 214) : cardW) + 4,
+      top: slotsVisible ? effectiveBlY - 38 : effectiveBlY - 4,
+      bottom: effectiveBlY + cardH + 4
+    };
+
+    // ── Active Buffs (`brContainer`) ──
+    if (isTouchLandscape) {
+      // Stacked neatly on upper-left below HP panel (never overlaps right aim stick!)
+      this._buffStackDown = true;
+      this._buffCompact = true;
+      this._buffStep = 28;
+      this.brContainer.setPosition(tlX + 48, tlY + tlH + 18);
+    } else if (isTouchPortrait) {
+      // Right-aligned cleanly above weapon card (clear of both joysticks)
+      this._buffStackDown = false;
+      this._buffCompact = false;
+      this._buffStep = 34;
+      this.brContainer.setPosition(width - safeRight - padX - 54, effectiveBlY - 22);
+    } else {
+      // Desktop bottom-right stack
+      this._buffStackDown = false;
+      this._buffCompact = false;
+      this._buffStep = 34;
+      this.brContainer.setPosition(width - safeRight - padX - 56, height - safeBottom - padY - 20);
+    }
 
     // Re-render dynamic portions with cached state
     if (Object.keys(this.lastState).length > 0) {
@@ -480,10 +755,14 @@ export class HUD {
     }
   }
 
-  _drawModeBadge(mode) {
+  _drawModeBadge(mode, force = false) {
     const isAuto = String(mode).toLowerCase() === 'auto';
     const w = this.modeW || 78;
-    drawPanel(this.modeBg, -w / 2, -19, w, 38, isAuto ? COLORS.green : COLORS.amber, 8, isAuto ? 0x102418 : 0x1c160f, 0.9, 0.8, 1.5);
+    const h = this.modeH || 40;
+    const key = `${isAuto ? 'auto' : 'manual'}:${w}:${h}`;
+    if (!force && this._lastModeKey === key) return;
+    this._lastModeKey = key;
+    drawPanel(this.modeBg, -w / 2, -h / 2, w, h, isAuto ? COLORS.green : COLORS.amber, 8, isAuto ? 0x102418 : 0x1c160f, 0.9, 0.8, 1.5);
     this.modeText.setText(isAuto ? 'AUTO' : 'MANUAL');
     this.modeText.setColor(isAuto ? COLORS.greenHex : COLORS.amberHex);
   }
@@ -504,30 +783,38 @@ export class HUD {
     const bw = this.hpBarW || 180;
     const bh = this.hpBarH || 20;
     const hasShield = (s.buffs?.shield || 0) > 0;
+    const hpBarKey = `${Math.round(hpRatio * 400)}:${Math.round(this.trailingHpRatio * 400)}:${hasShield ? 1 : 0}:${bw}:${bh}`;
+    if (hpBarKey !== this._lastHpBarKey) {
+      this._lastHpBarKey = hpBarKey;
+      this.hpBarBg.clear();
+      this.hpBarBg.fillStyle(0x0a0c10, 0.95);
+      this.hpBarBg.fillRoundedRect(bx, by, bw, bh, 5);
+      // Trailing damage bar
+      if (this.trailingHpRatio > hpRatio) {
+        this.hpBarBg.fillStyle(0xffd43b, 0.55);
+        this.hpBarBg.fillRoundedRect(bx + 2, by + 2, Math.max(0, (bw - 4) * this.trailingHpRatio), bh - 4, 4);
+      }
+      // Live HP fill
+      const hpColor = hasShield
+        ? 0x4dabf7
+        : hpRatio > 0.55
+          ? COLORS.green
+          : hpRatio > 0.28
+            ? COLORS.amber
+            : COLORS.danger;
+      if (hpRatio > 0) {
+        this.hpBarBg.fillStyle(hpColor, 0.95);
+        this.hpBarBg.fillRoundedRect(bx + 2, by + 2, Math.max(4, (bw - 4) * hpRatio), bh - 4, 4);
+      }
+      this.hpBarBg.lineStyle(1, hasShield ? 0x74c0fc : 0x495057, 0.85);
+      this.hpBarBg.strokeRoundedRect(bx, by, bw, bh, 5);
+    }
 
-    this.hpBarBg.clear();
-    this.hpBarBg.fillStyle(0x0a0c10, 0.95);
-    this.hpBarBg.fillRoundedRect(bx, by, bw, bh, 5);
-    // Trailing damage bar
-    if (this.trailingHpRatio > hpRatio) {
-      this.hpBarBg.fillStyle(0xffd43b, 0.55);
-      this.hpBarBg.fillRoundedRect(bx + 2, by + 2, Math.max(0, (bw - 4) * this.trailingHpRatio), bh - 4, 4);
+    const nextHpText = hasShield ? `${hp}/${maxHp} SHD` : `${hp} / ${maxHp}`;
+    if (nextHpText !== this._lastHpText) {
+      this._lastHpText = nextHpText;
+      this.hpText.setText(nextHpText);
     }
-    // Live HP fill
-    const hpColor = hasShield
-      ? 0x4dabf7
-      : hpRatio > 0.55
-        ? COLORS.green
-        : hpRatio > 0.28
-          ? COLORS.amber
-          : COLORS.danger;
-    if (hpRatio > 0) {
-      this.hpBarBg.fillStyle(hpColor, 0.95);
-      this.hpBarBg.fillRoundedRect(bx + 2, by + 2, Math.max(4, (bw - 4) * hpRatio), bh - 4, 4);
-    }
-    this.hpBarBg.lineStyle(1, hasShield ? 0x74c0fc : 0x495057, 0.85);
-    this.hpBarBg.strokeRoundedRect(bx, by, bw, bh, 5);
-    this.hpText.setText(hasShield ? `${hp}/${maxHp} SHD` : `${hp} / ${maxHp}`);
 
     // Coins & kills
     this.coinsText.setText(formatNumber(s.coins ?? 0));
@@ -556,18 +843,36 @@ export class HUD {
       }
 
       const barW = this.bossBarW || 320;
-      const barH = 14;
-      this.bossBarGfx.clear();
-      this.bossBarGfx.fillStyle(0x090a0d, 0.96);
-      this.bossBarGfx.fillRoundedRect(-barW / 2, 1, barW, barH, 4);
-      this.bossBarGfx.fillStyle(bColor, 0.95);
-      this.bossBarGfx.fillRoundedRect(-barW / 2 + 2, 3, Math.max(4, (barW - 4) * bRatio), barH - 4, 3);
-      this.bossBarGfx.lineStyle(1, bColor, 0.75);
-      this.bossBarGfx.strokeRoundedRect(-barW / 2, 1, barW, barH, 4);
+      const barH = this.layoutMode === 'touch-landscape' ? 12 : 14;
+      const barY = this.layoutMode === 'touch-landscape' ? 2 : 1;
+      const bossBarKey = `${Math.round(bRatio * 300)}:${bColor}:${barW}:${barH}`;
+      if (bossBarKey !== this._lastBossBarKey) {
+        this._lastBossBarKey = bossBarKey;
+        this.bossBarGfx.clear();
+        this.bossBarGfx.fillStyle(0x090a0d, 0.96);
+        this.bossBarGfx.fillRoundedRect(-barW / 2, barY, barW, barH, 4);
+        this.bossBarGfx.fillStyle(bColor, 0.95);
+        this.bossBarGfx.fillRoundedRect(-barW / 2 + 2, barY + 2, Math.max(4, (barW - 4) * bRatio), barH - 4, 3);
+        this.bossBarGfx.lineStyle(1, bColor, 0.75);
+        this.bossBarGfx.strokeRoundedRect(-barW / 2, barY, barW, barH, 4);
+      }
 
       this.bossHpText.setText(`${Math.ceil(boss.hp)} / ${Math.ceil(boss.maxHp)}`);
     } else {
       this.bossContainer.setVisible(false);
+    }
+
+    // Keep portrait rotate tip tucked beneath wave pill (or boss bar when active)
+    if (this.rotateTipContainer?.visible) {
+      const targetTipY = this.bossContainer.visible ? this._rotateTipBossY : this._rotateTipNormalY;
+      if (Math.abs(this.rotateTipContainer.y - targetTipY) > 0.5) {
+        this.rotateTipContainer.setY(targetTipY);
+        const halfH = 13;
+        if (this._rotateTipBounds) {
+          this._rotateTipBounds.top = targetTipY - halfH - 4;
+          this._rotateTipBounds.bottom = targetTipY + halfH + 4;
+        }
+      }
     }
 
     // Top-right mode badge & audio icon
@@ -620,35 +925,71 @@ export class HUD {
       this.reloadLabel.setVisible(false);
     }
 
-    // Quick-slots
-    const unlockedSet = new Set(s.unlockedWeapons || ['pistol']);
-    const activeId = s.activeWeaponId || weaponObj?.id || 'pistol';
-    for (const slot of this.slotItems) {
-      const isUnlocked = unlockedSet.has(slot.id);
-      const isActive = slot.id === activeId;
-      slot.bg.clear();
-      slot.bg.fillStyle(isActive ? 0x5c3605 : isUnlocked ? 0x151921 : 0x0d0f13, isActive ? 0.96 : isUnlocked ? 0.85 : 0.55);
-      slot.bg.fillRoundedRect(-18, -13, 36, 26, 5);
-      slot.bg.lineStyle(isActive ? 2 : 1, isActive ? COLORS.amber : isUnlocked ? COLORS.steel : 0x3b4048, isActive ? 1 : 0.7);
-      slot.bg.strokeRoundedRect(-18, -13, 36, 26, 5);
-      slot.numTxt.setColor(isActive ? '#fff4e0' : isUnlocked ? COLORS.boneHex : '#5c6370');
+    // Quick-slots (desktop only)
+    if (this.slotsContainer.visible) {
+      const unlockedSet = new Set(s.unlockedWeapons || ['pistol']);
+      const activeId = s.activeWeaponId || weaponObj?.id || 'pistol';
+      for (const slot of this.slotItems) {
+        const isUnlocked = unlockedSet.has(slot.id);
+        const isActive = slot.id === activeId;
+        const slotKey = `${isUnlocked ? 1 : 0}:${isActive ? 1 : 0}`;
+        if (slot.lastKey === slotKey) continue;
+        slot.lastKey = slotKey;
+        slot.bg.clear();
+        slot.bg.fillStyle(isActive ? 0x5c3605 : isUnlocked ? 0x151921 : 0x0d0f13, isActive ? 0.96 : isUnlocked ? 0.85 : 0.55);
+        slot.bg.fillRoundedRect(-18, -13, 36, 26, 5);
+        slot.bg.lineStyle(isActive ? 2 : 1, isActive ? COLORS.amber : isUnlocked ? COLORS.steel : 0x3b4048, isActive ? 1 : 0.7);
+        slot.bg.strokeRoundedRect(-18, -13, 36, 26, 5);
+        slot.numTxt.setColor(isActive ? '#fff4e0' : isUnlocked ? COLORS.boneHex : '#5c6370');
+      }
     }
 
-    // Buff pills
+    // Buff pills (dirty-checked to avoid per-frame Graphics.clear() churn)
     const buffs = s.buffs || {};
+    const compactBuff = this._buffCompact;
+    const bgKey = compactBuff ? 'c' : 'n';
     let idx = 0;
     for (const key of ['damage', 'speed', 'shield']) {
       const node = this.buffNodes[key];
       const rem = Number(buffs[key] || 0);
       if (rem > 0) {
         node.container.setVisible(true);
-        node.container.setPosition(0, -idx * 34);
-        drawPanel(node.bg, -48, -14, 102, 28, node.def.color, 6, 0x111419, 0.9, 0.85, 1.4);
+        const targetY = this._buffStackDown ? idx * this._buffStep : -idx * this._buffStep;
+        if (node.container.y !== targetY) node.container.setPosition(0, targetY);
+
+        if (node.lastBgKey !== bgKey) {
+          node.lastBgKey = bgKey;
+          if (compactBuff) {
+            drawPanel(node.bg, -48, -12, 98, 24, node.def.color, 6, 0x111419, 0.9, 0.85, 1.3);
+            if (node.icon) node.icon.setDisplaySize(14, 14).setPosition(-33, -1);
+            node.label.setPosition(node.icon ? -20 : -40, -2).setFontSize('10px');
+            node.secText.setPosition(42, -2).setFontSize('10px');
+          } else {
+            drawPanel(node.bg, -48, -14, 102, 28, node.def.color, 6, 0x111419, 0.9, 0.85, 1.4);
+            if (node.icon) node.icon.setDisplaySize(16, 16).setPosition(-32, 0);
+            node.label.setPosition(node.icon ? -18 : -40, -3).setFontSize('11px');
+            node.secText.setPosition(44, -3).setFontSize('11px');
+          }
+        }
+
         const pct = Phaser.Math.Clamp(rem / node.maxDuration, 0, 1);
-        node.bar.clear();
-        node.bar.fillStyle(node.def.color, 0.9);
-        node.bar.fillRoundedRect(-44, 8, Math.max(2, 94 * pct), 3, 1.5);
-        node.secText.setText(`${Math.ceil(rem / 1000)}s`);
+        const barKey = `${bgKey}:${Math.round(pct * 100)}`;
+        if (node.lastBarKey !== barKey) {
+          node.lastBarKey = barKey;
+          node.bar.clear();
+          node.bar.fillStyle(node.def.color, 0.9);
+          if (compactBuff) {
+            node.bar.fillRoundedRect(-44, 7, Math.max(2, 90 * pct), 3, 1.5);
+          } else {
+            node.bar.fillRoundedRect(-44, 8, Math.max(2, 94 * pct), 3, 1.5);
+          }
+        }
+
+        const secLabel = `${Math.ceil(rem / 1000)}s`;
+        if (node.lastSecText !== secLabel) {
+          node.lastSecText = secLabel;
+          node.secText.setText(secLabel);
+        }
         idx++;
       } else {
         node.container.setVisible(false);
@@ -673,27 +1014,45 @@ export class HUD {
     }
   }
 
-  // Screen-space check so clicking HUD buttons or weapon quick-slots never fires a weapon.
+  // Screen-space check so clicking HUD buttons, weapon card, quick-slots, or rotate tip
+  // never fires a weapon or activates a joystick.
   isPointOverControls(sx, sy) {
-    const w = this.vpWidth || this.scene.scale.width;
-    const h = this.vpHeight || this.scene.scale.height;
-    const pad = this.compact ? 10 : 16;
-    const modeW = this.modeW || 78;
-
-    // Top-right cluster: mode badge + mute + pause
-    const trLeft = w - pad - 88 - modeW - 6;
-    if (sx >= trLeft && sx <= w && sy >= 0 && sy <= pad + 44) {
-      return true;
+    // Top-right cluster: mode badge + mute + pause (all 3 layouts)
+    if (this._trBounds) {
+      const b = this._trBounds;
+      if (sx >= b.left && sx <= b.right && sy >= b.top && sy <= b.bottom) {
+        return true;
+      }
+    } else {
+      const w = this.vpWidth || this.scene.scale.width;
+      const pad = this.compact ? 10 : 16;
+      const modeW = this.modeW || 78;
+      if (sx >= w - pad - 92 - modeW - 4 && sx <= w && sy >= 0 && sy <= pad + 44) {
+        return true;
+      }
     }
 
-    // Bottom-left weapon card + desktop quick-slots [1]-[5]
-    if (this.blContainer && this.slotsContainer) {
+    // Weapon card (all 3 layouts) + desktop quick-slots [1]-[5]
+    if (this._blBounds) {
+      const b = this._blBounds;
+      if (sx >= b.left && sx <= b.right && sy >= b.top && sy <= b.bottom) {
+        return true;
+      }
+    } else if (this.blContainer && this.slotsContainer) {
       const cardW = this.cardW || 234;
       const cardH = this.cardH || 62;
       const blX = this.blContainer.x;
       const blY = this.blContainer.y;
       const slotsTop = this.slotsContainer.visible ? blY - 38 : blY;
-      if (sx >= blX - 4 && sx <= blX + Math.max(cardW, 214) + 4 && sy >= slotsTop && sy <= blY + cardH + 4) {
+      if (sx >= blX - 4 && sx <= blX + (this.slotsContainer.visible ? Math.max(cardW, 214) : cardW) + 4 && sy >= slotsTop && sy <= blY + cardH + 4) {
+        return true;
+      }
+    }
+
+    // Dismissible rotate-to-landscape tip pill (touch portrait)
+    if (this.rotateTipContainer?.visible && this._rotateTipBounds) {
+      const b = this._rotateTipBounds;
+      if (sx >= b.left && sx <= b.right && sy >= b.top && sy <= b.bottom) {
         return true;
       }
     }
@@ -702,6 +1061,10 @@ export class HUD {
   }
 
   destroy() {
+    if (this._bannerTimer) {
+      this._bannerTimer.remove(false);
+      this._bannerTimer = null;
+    }
     this.vignetteGfx.destroy();
     this.root.destroy(true);
   }
