@@ -24,11 +24,20 @@ export class Boss {
     this.hp = 1000;
     this.maxHp = 1000;
     this.speed = 96;
+    this.baseSpeed = 96;
     this.damage = 26;
     this.attackCooldownMs = 2500;
+    this.baseAttackCooldownMs = 2500;
     this.attackTimerMs = 1500;
     this.rewardCoins = 180;
     this.scoreValue = 550;
+
+    // Enrage Phase 2 state (triggers once at <= 50% HP)
+    this.enrageEnabled = true;
+    this.enraged = false;
+    this.enrageFlashTimerMs = 0;
+    this.chargeChainRemaining = 0;
+    this._contactCooldown = 0;
 
     // Pattern state machine
     this.state = 'chase'; // chase | telegraph | charge | cast
@@ -75,8 +84,18 @@ export class Boss {
     this.sprite.play(key, true);
   }
 
-  spawn(bossId, x, y, hpMult = 1) {
+  spawn(bossId, x, y, scaleOrOpts = 1) {
     const cfg = BOSS_TYPES[bossId] || BOSS_TYPES.butcher;
+    const opts =
+      scaleOrOpts && typeof scaleOrOpts === 'object'
+        ? scaleOrOpts
+        : { hpMult: Number.isFinite(scaleOrOpts) ? scaleOrOpts : 1 };
+
+    const hpMult = Number.isFinite(opts.hpMult) && opts.hpMult > 0 ? opts.hpMult : 1;
+    const damageMult = Number.isFinite(opts.damageMult) && opts.damageMult > 0 ? opts.damageMult : 1;
+    const speedMult = Number.isFinite(opts.speedMult) && opts.speedMult > 0 ? opts.speedMult : 1;
+    const rewardMult = Number.isFinite(opts.rewardMult) && opts.rewardMult > 0 ? opts.rewardMult : 1;
+    const enrageEnabled = opts.enrageEnabled !== undefined ? Boolean(opts.enrageEnabled) : true;
 
     this.active = true;
     this.bossId = cfg.id;
@@ -97,12 +116,20 @@ export class Boss {
     this.radius = cfg.radius;
     this.maxHp = Math.max(1, Math.round(cfg.hp * hpMult));
     this.hp = this.maxHp;
-    this.speed = cfg.speed;
-    this.damage = cfg.damage;
-    this.attackCooldownMs = cfg.attackCooldownMs;
+    this.baseSpeed = Math.round(cfg.speed * speedMult);
+    this.speed = this.baseSpeed;
+    this.damage = Math.max(1, Math.round(cfg.damage * damageMult));
+    this.baseAttackCooldownMs = cfg.attackCooldownMs;
+    this.attackCooldownMs = this.baseAttackCooldownMs;
     this.attackTimerMs = 1350;
-    this.rewardCoins = cfg.rewardCoins;
-    this.scoreValue = cfg.scoreValue;
+    this.rewardCoins = Math.max(1, Math.round(cfg.rewardCoins * rewardMult));
+    this.scoreValue = Math.max(1, Math.round(cfg.scoreValue * rewardMult));
+
+    this.enrageEnabled = enrageEnabled;
+    this.enraged = false;
+    this.enrageFlashTimerMs = 0;
+    this.chargeChainRemaining = 0;
+    this._contactCooldown = 0;
 
     this.state = 'chase';
     this.stateTimerMs = 0;
@@ -140,7 +167,7 @@ export class Boss {
 
   takeDamage(amt) {
     if (!this.active || amt <= 0) {
-      return { killed: false, damage: 0 };
+      return { killed: false, damage: 0, enragedTriggered: false };
     }
 
     const dmg = Math.max(1, Math.round(amt));
@@ -150,10 +177,19 @@ export class Boss {
 
     if (this.hp <= 0) {
       this.deactivate();
-      return { killed: true, damage: dmg };
+      return { killed: true, damage: dmg, enragedTriggered: false };
     }
 
-    return { killed: false, damage: dmg };
+    let enragedTriggered = false;
+    if (this.enrageEnabled && !this.enraged && this.hp > 0 && this.hp / this.maxHp <= 0.5) {
+      this.enraged = true;
+      this.speed = Math.round(this.baseSpeed * 1.15);
+      this.attackCooldownMs = Math.max(1250, Math.round(this.baseAttackCooldownMs * 0.78));
+      this.enrageFlashTimerMs = 600;
+      enragedTriggered = true;
+    }
+
+    return { killed: false, damage: dmg, enragedTriggered };
   }
 
   update(dtSec, playerPos, obstacles = [], callbacks = {}) {
@@ -164,6 +200,7 @@ export class Boss {
 
     if (this.hurtTimerMs > 0) this.hurtTimerMs = Math.max(0, this.hurtTimerMs - dtMs);
     if (this.flashTimerMs > 0) this.flashTimerMs = Math.max(0, this.flashTimerMs - dtMs);
+    if (this.enrageFlashTimerMs > 0) this.enrageFlashTimerMs = Math.max(0, this.enrageFlashTimerMs - dtMs);
     if (this.attackTimerMs > 0) this.attackTimerMs = Math.max(0, this.attackTimerMs - dtMs);
 
     const dx = playerPos.x - this.x;
@@ -245,7 +282,11 @@ export class Boss {
           if (this.hybridPhase === 0) {
             this._fireJuggernautBurst(toPlayerAngle, callbacks);
           } else if (this.hybridPhase === 2) {
-            callbacks.onSummonWalkers?.(this.x, this.y, 2);
+            if (this.enraged) {
+              callbacks.onSummonWalkers?.(this.x, this.y, 2, ['runner', 'walker']);
+            } else {
+              callbacks.onSummonWalkers?.(this.x, this.y, 2);
+            }
           }
           this.hybridPhase = (this.hybridPhase + 1) % 3;
           this.state = 'chase';
@@ -254,14 +295,15 @@ export class Boss {
       }
     } else if (this.state === 'charge') {
       this.stateTimerMs -= dtMs;
-      const chargeSpeed = this.pattern === 'charge' ? 520 : 470;
+      const baseChargeSpeed = this.pattern === 'charge' ? 520 : 470;
+      const chargeSpeed = this.enraged ? Math.round(baseChargeSpeed * 1.12) : baseChargeSpeed;
       this.vx = this.chargeDirX * chargeSpeed;
       this.vy = this.chargeDirY * chargeSpeed;
       this.x += this.vx * dt;
       this.y += this.vy * dt;
 
       // Trailing crimson motion line
-      this.telegraphGraphics.lineStyle(this.radius * 0.9, this.accentColor, 0.2);
+      this.telegraphGraphics.lineStyle(this.radius * 0.9, this.enraged ? 0xff2b2b : this.accentColor, this.enraged ? 0.28 : 0.2);
       this.telegraphGraphics.beginPath();
       this.telegraphGraphics.moveTo(this.x - this.chargeDirX * 55, this.y - this.chargeDirY * 55);
       this.telegraphGraphics.lineTo(this.x, this.y);
@@ -276,11 +318,21 @@ export class Boss {
 
       if (this.stateTimerMs <= 0) {
         callbacks.onShockwave?.(this.x, this.y, this.radius + 78, Math.round(this.damage * 0.65));
-        if (this.pattern === 'hybrid') {
-          this.hybridPhase = (this.hybridPhase + 1) % 3;
+        if (this.pattern === 'charge' && this.chargeChainRemaining > 0) {
+          this.chargeChainRemaining -= 1;
+          this.state = 'telegraph';
+          this.stateTimerMs = 340;
+          this.angle = toPlayerAngle;
+          this.chargeDirX = Math.cos(toPlayerAngle);
+          this.chargeDirY = Math.sin(toPlayerAngle);
+          this._playAnim(`boss_${this.bossId}_attack`);
+        } else {
+          if (this.pattern === 'hybrid') {
+            this.hybridPhase = (this.hybridPhase + 1) % 3;
+          }
+          this.state = 'chase';
+          this.attackTimerMs = this.attackCooldownMs;
         }
-        this.state = 'chase';
-        this.attackTimerMs = this.attackCooldownMs;
       }
     }
 
@@ -293,11 +345,22 @@ export class Boss {
         wallHit = true;
         if (this.state === 'charge') {
           callbacks.onShockwave?.(this.x, this.y, this.radius + 88, Math.round(this.damage * 0.7));
-          if (this.pattern === 'hybrid') {
-            this.hybridPhase = (this.hybridPhase + 1) % 3;
+          if (this.pattern === 'charge' && this.chargeChainRemaining > 0) {
+            this.chargeChainRemaining -= 1;
+            const reAngle = Math.atan2(playerPos.y - this.y, playerPos.x - this.x);
+            this.state = 'telegraph';
+            this.stateTimerMs = 340;
+            this.angle = reAngle;
+            this.chargeDirX = Math.cos(reAngle);
+            this.chargeDirY = Math.sin(reAngle);
+            this._playAnim(`boss_${this.bossId}_attack`);
+          } else {
+            if (this.pattern === 'hybrid') {
+              this.hybridPhase = (this.hybridPhase + 1) % 3;
+            }
+            this.state = 'chase';
+            this.attackTimerMs = this.attackCooldownMs * 0.85;
           }
-          this.state = 'chase';
-          this.attackTimerMs = this.attackCooldownMs * 0.85;
         }
       }
       clampToWorld(this, WORLD.padding);
@@ -340,17 +403,27 @@ export class Boss {
 
     if (this.flashTimerMs > 0) {
       this.sprite.setTintFill(0xffffff);
+    } else if (this.enrageFlashTimerMs > 0) {
+      this.sprite.setTint(this.enrageFlashTimerMs % 140 > 70 ? 0xffd43b : 0xff5252);
     } else if (this.state === 'telegraph') {
-      this.sprite.setTint(this.accentColor);
+      this.sprite.setTint(this.enraged ? 0xff2b2b : this.accentColor);
     } else {
       this.sprite.clearTint();
     }
 
-    // Subtle pulsing ground aura ring
+    // Ground aura ring (stronger double crimson/gold pulse when Enraged Phase 2)
     this.auraGraphics.clear();
-    const auraPulse = 0.5 + 0.5 * Math.sin(this.animTime * 5);
-    this.auraGraphics.lineStyle(2.5, this.accentColor, 0.28 + auraPulse * 0.24);
-    this.auraGraphics.strokeCircle(this.x, this.y, this.radius + 10 + auraPulse * 4);
+    if (this.enraged) {
+      const fastPulse = 0.5 + 0.5 * Math.sin(this.animTime * 11);
+      this.auraGraphics.lineStyle(6.5, 0xff2b2b, 0.28 + fastPulse * 0.26);
+      this.auraGraphics.strokeCircle(this.x, this.y, this.radius + 14 + fastPulse * 6);
+      this.auraGraphics.lineStyle(3.2, 0xffd43b, 0.58 + fastPulse * 0.34);
+      this.auraGraphics.strokeCircle(this.x, this.y, this.radius + 9 + fastPulse * 3);
+    } else {
+      const auraPulse = 0.5 + 0.5 * Math.sin(this.animTime * 5);
+      this.auraGraphics.lineStyle(2.5, this.accentColor, 0.28 + auraPulse * 0.24);
+      this.auraGraphics.strokeCircle(this.x, this.y, this.radius + 10 + auraPulse * 4);
+    }
   }
 
   _startPatternAttack(_playerPos, toPlayerAngle) {
@@ -360,20 +433,22 @@ export class Boss {
     this.chargeDirY = Math.sin(toPlayerAngle);
 
     if (this.pattern === 'charge') {
-      this.stateTimerMs = 600;
+      this.chargeChainRemaining = this.enraged ? 1 : 0;
+      this.stateTimerMs = this.enraged ? 450 : 600;
     } else if (this.pattern === 'spit_ring') {
-      this.stateTimerMs = 380;
+      this.stateTimerMs = this.enraged ? 310 : 380;
     } else {
       // hybrid
-      this.stateTimerMs = this.hybridPhase === 1 ? 500 : 360;
+      const baseMs = this.hybridPhase === 1 ? 500 : 360;
+      this.stateTimerMs = this.enraged ? Math.round(baseMs * 0.82) : baseMs;
     }
     this._playAnim(`boss_${this.bossId}_attack`);
   }
 
   _fireSpitRing(callbacks) {
-    const count = 8;
-    const speed = 305;
-    this.ringOffsetAngle += Math.PI / 8;
+    const count = this.enraged ? 10 : 8;
+    const speed = this.enraged ? 335 : 305;
+    this.ringOffsetAngle += Math.PI / count;
 
     for (let i = 0; i < count; i++) {
       const a = this.ringOffsetAngle + (i * Math.PI * 2) / count;
@@ -390,12 +465,19 @@ export class Boss {
         isEnemy: true
       });
     }
+
+    // Drop a toxic spore pool at Plague Lord's feet (larger & stronger during Enrage)
+    const poolRadius = this.enraged ? 108 : 76;
+    const poolDamage = Math.round(this.damage * (this.enraged ? 0.6 : 0.45));
+    callbacks.onSpawnSporePool?.(this.x, this.y, poolRadius, poolDamage);
   }
 
   _fireJuggernautBurst(toPlayerAngle, callbacks) {
-    const spreadRad = (14 * Math.PI) / 180;
-    const speed = 390;
-    for (const offset of [-spreadRad, 0, spreadRad]) {
+    const offsets = this.enraged
+      ? [(-18 * Math.PI) / 180, (-6 * Math.PI) / 180, (6 * Math.PI) / 180, (18 * Math.PI) / 180]
+      : [(-14 * Math.PI) / 180, 0, (14 * Math.PI) / 180];
+    const speed = this.enraged ? 415 : 390;
+    for (const offset of offsets) {
       const a = toPlayerAngle + offset;
       callbacks.onSpawnEnemyProjectile?.({
         x: this.x + Math.cos(a) * (this.radius * 0.8),
@@ -427,6 +509,10 @@ export class Boss {
   deactivate() {
     this.active = false;
     this.state = 'chase';
+    this.enraged = false;
+    this.enrageFlashTimerMs = 0;
+    this.chargeChainRemaining = 0;
+    this._contactCooldown = 0;
     this.sprite.setVisible(false);
     this.sprite.clearTint();
     this.shadow.setVisible(false);

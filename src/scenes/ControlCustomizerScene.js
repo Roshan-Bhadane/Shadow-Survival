@@ -43,7 +43,7 @@ const FIELD_META = {
 };
 
 // Hit-test order (smaller/floating items take priority over large stick bases)
-const HIT_PRIORITY = ['fireIndicator', 'scopeBtn', 'reloadBtn', 'swapBtn', 'aimStick', 'moveStick'];
+const HIT_PRIORITY = ['fireIndicator', 'scopeBtn', 'abilityBtn', 'reloadBtn', 'swapBtn', 'aimStick', 'moveStick'];
 
 function roundToStep(value, step, min, max) {
   const clamped = Math.max(min, Math.min(max, value));
@@ -603,6 +603,50 @@ export class ControlCustomizerScene extends Phaser.Scene {
         .setFontSize(Math.max(9, Math.round(11 * c.size)));
       view.labelSub
         .setText('SCOPE')
+        .setPosition(0, Math.round(r + 13))
+        .setColor(COLORS.cyanHex)
+        .setFontSize(Math.max(8, Math.round(9 * c.size)));
+    }
+
+    // 7. Ability Button
+    {
+      const c = controls.abilityBtn;
+      const view = this.controlViews.abilityBtn;
+      const g = view.gfx;
+      g.clear();
+      view.container.setPosition(c.x, c.y);
+      view.container.setAlpha(c.opacity);
+
+      const r = c.radius;
+      // Outer glow halo matching VirtualJoystick ready state
+      g.fillStyle(COLORS.cyan, 0.16);
+      g.fillCircle(0, 0, r + 4);
+      g.fillStyle(0x101824, 0.88);
+      g.fillCircle(0, 0, r);
+      g.lineStyle(2.1, COLORS.cyan, 0.94);
+      g.strokeCircle(0, 0, r);
+      g.lineStyle(1.1, COLORS.cyan, 0.4);
+      g.strokeCircle(0, 0, Math.max(4, r - 3.5));
+
+      // Tactical diamond pip matching VirtualJoystick ability button
+      const py = -Math.round(r * 0.48);
+      const pr = Math.max(2.2, r * 0.1);
+      g.fillStyle(COLORS.cyan, 0.96);
+      g.beginPath();
+      g.moveTo(0, py - pr);
+      g.lineTo(pr, py);
+      g.lineTo(0, py + pr);
+      g.lineTo(-pr, py);
+      g.closePath();
+      g.fillPath();
+
+      view.labelTop
+        .setText('SKILL')
+        .setPosition(0, Math.round(r * 0.08))
+        .setColor(COLORS.cyanHex)
+        .setFontSize(Math.max(8, Math.round(10 * c.size)));
+      view.labelSub
+        .setText('ABILITY')
         .setPosition(0, Math.round(r + 13))
         .setColor(COLORS.cyanHex)
         .setFontSize(Math.max(8, Math.round(9 * c.size)));

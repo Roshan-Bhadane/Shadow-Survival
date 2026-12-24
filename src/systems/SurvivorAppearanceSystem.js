@@ -11,6 +11,49 @@
 
 import { getCosmeticItem, getDefaultEquipped } from './CosmeticCatalog.js';
 
+const CHARACTER_VISUAL_SPECS = {
+  default: {
+    style: 'default',
+    label: 'FIELD SURVIVOR',
+    primaryColor: 0x5d6a4c,
+    secondaryColor: 0x3b4432,
+    accentColor: 0x7c8b68,
+    trimColor: 0xa3cf62,
+    outlineColor: 0x151a12,
+    glowColor: 0xa3cf62
+  },
+  soldier: {
+    style: 'soldier',
+    label: 'TACTICAL SOLDIER',
+    primaryColor: 0x456380,
+    secondaryColor: 0x253546,
+    accentColor: 0x4dabf7,
+    trimColor: 0x74c0fc,
+    outlineColor: 0x0e161f,
+    glowColor: 0x74c0fc
+  },
+  scout: {
+    style: 'scout',
+    label: 'DESERT SCOUT',
+    primaryColor: 0xb6955e,
+    secondaryColor: 0x7c6138,
+    accentColor: 0xf08c00,
+    trimColor: 0xffc078,
+    outlineColor: 0x241a0d,
+    glowColor: 0xffb347
+  },
+  operative: {
+    style: 'operative',
+    label: 'NIGHT OPERATIVE',
+    primaryColor: 0x1f2430,
+    secondaryColor: 0x11141c,
+    accentColor: 0xff4d4d,
+    trimColor: 0xff6b6b,
+    outlineColor: 0x07090d,
+    glowColor: 0xff4d4d
+  }
+};
+
 const OUTFIT_SPECS = {
   standard_olive: {
     style: 'standard_olive',
@@ -185,6 +228,9 @@ export function getAppearanceRenderSpec(appearance) {
     accessoryId: equipped.accessories,
     baseTint: typeof charItem?.baseTint === 'number' ? charItem.baseTint : 0xffffff,
     characterAccent: typeof charItem?.accentColor === 'number' ? charItem.accentColor : 0x7c8b68,
+    characterVisual: {
+      ...(CHARACTER_VISUAL_SPECS[equipped.characters] || CHARACTER_VISUAL_SPECS.default)
+    },
     outfit: { ...(OUTFIT_SPECS[equipped.outfits] || OUTFIT_SPECS.standard_olive) },
     headgear: { ...(HEADGEAR_SPECS[equipped.headgear] || HEADGEAR_SPECS.default_helmet) },
     accessory: { ...(ACCESSORY_SPECS[equipped.accessories] || ACCESSORY_SPECS.none) }
@@ -197,6 +243,218 @@ function appearanceCacheKey(spec, scale) {
 }
 
 /**
+ * Draws distinctive base character back silhouette (field pack / armor cradle /
+ * desert poncho scarf tail / stealth cloak fins) BEFORE accessory overlays.
+ */
+function _drawCharacterBackBase(gfx, cv, s) {
+  if (cv.style === 'soldier') {
+    // Wide armored containment pack frame peeking beyond shoulders
+    gfx.fillStyle(cv.secondaryColor, 0.96);
+    gfx.fillRoundedRect(-29.5 * s, -15 * s, 15.5 * s, 30 * s, 3.2 * s);
+    gfx.lineStyle(Math.max(1, 1.5 * s), cv.outlineColor, 0.95);
+    gfx.strokeRoundedRect(-29.5 * s, -15 * s, 15.5 * s, 30 * s, 3.2 * s);
+
+    // Side ballistic pack bumpers
+    gfx.fillStyle(cv.primaryColor, 0.94);
+    gfx.fillRect(-27.2 * s, -16.8 * s, 9.2 * s, 3.2 * s);
+    gfx.fillRect(-27.2 * s, 13.6 * s, 9.2 * s, 3.2 * s);
+
+    // Cyan tactical charge strip across rear pack
+    gfx.fillStyle(cv.trimColor, 0.85);
+    gfx.fillRect(-28.4 * s, -7.2 * s, 2.2 * s, 14.4 * s);
+    return;
+  }
+
+  if (cv.style === 'scout') {
+    // Asymmetric flowing tan desert recon scarf tail streaming behind pack
+    gfx.fillStyle(cv.secondaryColor, 0.92);
+    gfx.fillTriangle(-19 * s, -4 * s, -40 * s, -13 * s, -34 * s, -1 * s);
+    gfx.lineStyle(Math.max(0.9, 1.2 * s), cv.outlineColor, 0.85);
+    gfx.strokeTriangle(-19 * s, -4 * s, -40 * s, -13 * s, -34 * s, -1 * s);
+
+    // Main flowing desert scarf / mantle fold
+    gfx.fillStyle(cv.primaryColor, 0.96);
+    gfx.fillTriangle(-16 * s, -11 * s, -38 * s, -4 * s, -22 * s, 11 * s);
+    gfx.lineStyle(Math.max(0.9, 1.3 * s), cv.outlineColor, 0.9);
+    gfx.strokeTriangle(-16 * s, -11 * s, -38 * s, -4 * s, -22 * s, 11 * s);
+
+    // Secondary trailing ribbon tip
+    gfx.fillStyle(cv.primaryColor, 0.88);
+    gfx.fillTriangle(-24 * s, 4 * s, -36 * s, 12 * s, -28 * s, 1 * s);
+
+    // Subtle amber recon trim stripe across scarf
+    gfx.lineStyle(Math.max(1, 1.8 * s), cv.accentColor, 0.92);
+    gfx.lineBetween(-21 * s, -6.5 * s, -32.5 * s, -2.5 * s);
+    return;
+  }
+
+  if (cv.style === 'operative') {
+    // Swept dark stealth cloak tail fins behind shoulders & pack
+    gfx.fillStyle(cv.secondaryColor, 0.97);
+    gfx.fillTriangle(-15 * s, -18 * s, -35 * s, -11 * s, -22 * s, 0);
+    gfx.fillTriangle(-15 * s, 18 * s, -35 * s, 11 * s, -22 * s, 0);
+    gfx.lineStyle(Math.max(0.9, 1.3 * s), cv.outlineColor, 0.96);
+    gfx.strokeTriangle(-15 * s, -18 * s, -35 * s, -11 * s, -22 * s, 0);
+    gfx.strokeTriangle(-15 * s, 18 * s, -35 * s, 11 * s, -22 * s, 0);
+
+    // Angular rear cloak spine plate
+    gfx.fillStyle(cv.primaryColor, 0.96);
+    gfx.fillTriangle(-14 * s, -13 * s, -31 * s, 0, -14 * s, 13 * s);
+    gfx.lineStyle(Math.max(0.9, 1.2 * s), cv.outlineColor, 0.94);
+    gfx.strokeTriangle(-14 * s, -13 * s, -31 * s, 0, -14 * s, 13 * s);
+
+    // Crisp crimson edge sensors along swept cloak fins
+    gfx.lineStyle(Math.max(1, 1.6 * s), cv.accentColor, 0.92);
+    gfx.lineBetween(-18 * s, -16.2 * s, -32 * s, -10.4 * s);
+    gfx.lineBetween(-18 * s, 16.2 * s, -32 * s, 10.4 * s);
+    return;
+  }
+
+  // Default: classic olive field pack with practical bedroll straps
+  gfx.fillStyle(cv.secondaryColor, 0.9);
+  gfx.fillRoundedRect(-28.5 * s, -12.5 * s, 13.5 * s, 25 * s, 3 * s);
+  gfx.lineStyle(Math.max(0.9, 1.2 * s), cv.outlineColor, 0.88);
+  gfx.strokeRoundedRect(-28.5 * s, -12.5 * s, 13.5 * s, 25 * s, 3 * s);
+
+  gfx.fillStyle(cv.accentColor, 0.82);
+  gfx.fillRect(-26.8 * s, -8.5 * s, 10.5 * s, 2.2 * s);
+  gfx.fillRect(-26.8 * s, 6.3 * s, 10.5 * s, 2.2 * s);
+}
+
+/**
+ * Draws distinctive base character top silhouette (pauldrons / recon poncho /
+ * stealth blades & visor trim) BEFORE optional outfit & headgear overlays.
+ */
+function _drawCharacterTopBase(gfx, cv, s) {
+  if (cv.style === 'soldier') {
+    // Wide steel-blue ballistic shoulder pauldrons
+    for (const dir of [-1, 1]) {
+      const py = dir < 0 ? -24.5 : 11.2;
+      const stripeY = dir < 0 ? -22.2 : 22.2;
+      gfx.fillStyle(cv.primaryColor, 0.97);
+      gfx.fillRoundedRect(-16.5 * s, py * s, 22.2 * s, 13.3 * s, 3.8 * s);
+      gfx.lineStyle(Math.max(1, 1.6 * s), cv.outlineColor, 0.96);
+      gfx.strokeRoundedRect(-16.5 * s, py * s, 22.2 * s, 13.3 * s, 3.8 * s);
+
+      // Armor plate bevel
+      gfx.fillStyle(cv.secondaryColor, 0.9);
+      gfx.fillRoundedRect(-13.8 * s, (dir < 0 ? -21.5 : 14.5) * s, 16.5 * s, 7 * s, 2 * s);
+
+      // High-contrast steel-blue trim stripe
+      gfx.lineStyle(Math.max(1, 2.1 * s), cv.trimColor, 0.96);
+      gfx.lineBetween(-13.2 * s, stripeY * s, 2.8 * s, stripeY * s);
+    }
+
+    // Reinforced chest/collar yoke bridging behind helmet
+    gfx.fillStyle(cv.secondaryColor, 0.95);
+    gfx.fillRoundedRect(-16.8 * s, -13.5 * s, 9.2 * s, 27 * s, 2.8 * s);
+    gfx.lineStyle(Math.max(0.9, 1.4 * s), cv.outlineColor, 0.94);
+    gfx.strokeRoundedRect(-16.8 * s, -13.5 * s, 9.2 * s, 27 * s, 2.8 * s);
+
+    // Helmet ridge & ear-cup accents (stays subtle beneath optional headgear)
+    gfx.fillStyle(cv.secondaryColor, 0.92);
+    gfx.fillRoundedRect(-9.2 * s, -2.5 * s, 12.2 * s, 5 * s, 1.8 * s);
+    gfx.fillStyle(cv.accentColor, 0.9);
+    gfx.fillRect(-10.2 * s, -11.6 * s, 5.2 * s, 2.6 * s);
+    gfx.fillRect(-10.2 * s, 9 * s, 5.2 * s, 2.6 * s);
+    // Crisp visor glint
+    gfx.fillStyle(cv.trimColor, 0.92);
+    gfx.fillRect(6.2 * s, -4.4 * s, 2.4 * s, 8.8 * s);
+    return;
+  }
+
+  if (cv.style === 'scout') {
+    // Draped desert recon poncho / mantle (asymmetric organic triangular flaps)
+    gfx.fillStyle(cv.primaryColor, 0.96);
+    gfx.fillTriangle(-17.5 * s, -18.5 * s, 9 * s, -21.5 * s, 4 * s, -7 * s);
+    gfx.fillTriangle(-17.5 * s, 18.5 * s, 7 * s, 20.5 * s, 3.5 * s, 7 * s);
+    gfx.lineStyle(Math.max(0.9, 1.4 * s), cv.outlineColor, 0.92);
+    gfx.strokeTriangle(-17.5 * s, -18.5 * s, 9 * s, -21.5 * s, 4 * s, -7 * s);
+    gfx.strokeTriangle(-17.5 * s, 18.5 * s, 7 * s, 20.5 * s, 3.5 * s, 7 * s);
+
+    // Wrapped shoulder scarf collar
+    gfx.fillStyle(cv.secondaryColor, 0.95);
+    gfx.fillRoundedRect(-16.2 * s, -15.5 * s, 11 * s, 31 * s, 5.2 * s);
+    gfx.lineStyle(Math.max(0.9, 1.3 * s), cv.outlineColor, 0.92);
+    gfx.strokeRoundedRect(-16.2 * s, -15.5 * s, 11 * s, 31 * s, 5.2 * s);
+
+    // Arid tan utility pouch trim on right shoulder
+    gfx.fillStyle(0xd8c398, 0.95);
+    gfx.fillRoundedRect(-10.5 * s, 12.2 * s, 7.6 * s, 5.2 * s, 1.4 * s);
+    gfx.lineStyle(Math.max(0.8, 1.1 * s), cv.outlineColor, 0.88);
+    gfx.strokeRoundedRect(-10.5 * s, 12.2 * s, 7.6 * s, 5.2 * s, 1.4 * s);
+
+    // Subtle amber recon stripe across poncho collar & brow goggles hint
+    gfx.lineStyle(Math.max(1, 2 * s), cv.accentColor, 0.96);
+    gfx.lineBetween(-13.8 * s, -13.5 * s, -13.8 * s, 13.5 * s);
+    gfx.fillStyle(cv.glowColor, 0.88);
+    gfx.fillRoundedRect(4.8 * s, -6.2 * s, 2.8 * s, 4.6 * s, 1.2 * s);
+    gfx.fillRoundedRect(4.8 * s, 1.6 * s, 2.8 * s, 4.6 * s, 1.2 * s);
+    return;
+  }
+
+  if (cv.style === 'operative') {
+    // Sleek angled obsidian stealth shoulder blades extending razor-sharp
+    for (const dir of [-1, 1]) {
+      gfx.fillStyle(cv.primaryColor, 0.98);
+      gfx.fillTriangle(
+        -19.5 * s,
+        dir * 24.2 * s,
+        9.2 * s,
+        dir * 16.5 * s,
+        -13.2 * s,
+        dir * 9.5 * s
+      );
+      gfx.lineStyle(Math.max(1, 1.5 * s), cv.outlineColor, 0.98);
+      gfx.strokeTriangle(
+        -19.5 * s,
+        dir * 24.2 * s,
+        9.2 * s,
+        dir * 16.5 * s,
+        -13.2 * s,
+        dir * 9.5 * s
+      );
+
+      // Sharp crimson leading edge trim (reads crisply even at 0.50 zoom)
+      gfx.lineStyle(Math.max(1.1, 2 * s), cv.accentColor, 0.98);
+      gfx.lineBetween(-17.8 * s, dir * 22.8 * s, 7 * s, dir * 16.2 * s);
+    }
+
+    // Swept dark cowl collar behind helmet
+    gfx.fillStyle(cv.secondaryColor, 0.98);
+    gfx.fillTriangle(-17.5 * s, -14.5 * s, -6.5 * s, -11.5 * s, -14 * s, 0);
+    gfx.fillTriangle(-17.5 * s, 14.5 * s, -6.5 * s, 11.5 * s, -14 * s, 0);
+
+    // Subtle matte hood crown + glowing crimson tactical visor slit
+    gfx.fillStyle(cv.primaryColor, 0.96);
+    gfx.fillCircle(-3 * s, 0, 10.6 * s);
+    gfx.lineStyle(Math.max(0.9, 1.4 * s), cv.outlineColor, 0.96);
+    gfx.strokeCircle(-3 * s, 0, 10.6 * s);
+
+    // Crimson visor/sensor glow bar & shoulder pips
+    gfx.fillStyle(cv.accentColor, 0.34);
+    gfx.fillRoundedRect(4.2 * s, -6.8 * s, 5.2 * s, 13.6 * s, 2.2 * s);
+    gfx.fillStyle(cv.glowColor, 1);
+    gfx.fillRoundedRect(5.6 * s, -5.2 * s, 2.6 * s, 10.4 * s, 1.2 * s);
+    gfx.fillStyle(0xffffff, 0.85);
+    gfx.fillRect(6.2 * s, -3.2 * s, 1.1 * s, 6.4 * s);
+    return;
+  }
+
+  // Default: practical olive field harness straps & simple shoulder tabs
+  gfx.fillStyle(cv.primaryColor, 0.85);
+  gfx.fillRoundedRect(-14 * s, -18.5 * s, 13.5 * s, 6.8 * s, 2.6 * s);
+  gfx.fillRoundedRect(-14 * s, 11.7 * s, 13.5 * s, 6.8 * s, 2.6 * s);
+  gfx.lineStyle(Math.max(0.8, 1.1 * s), cv.outlineColor, 0.8);
+  gfx.strokeRoundedRect(-14 * s, -18.5 * s, 13.5 * s, 6.8 * s, 2.6 * s);
+  gfx.strokeRoundedRect(-14 * s, 11.7 * s, 13.5 * s, 6.8 * s, 2.6 * s);
+
+  gfx.fillStyle(cv.accentColor, 0.85);
+  gfx.fillRect(-11.5 * s, -16.2 * s, 7.8 * s, 2 * s);
+  gfx.fillRect(-11.5 * s, 14.2 * s, 7.8 * s, 2 * s);
+}
+
+/**
  * Draws top-down backpack/accessory layer aligned to player_sheet.svg backpack:
  * local frame center = (0,0), backpack box ≈ (-28..-14, -13..13).
  */
@@ -205,10 +463,13 @@ export function drawBackCosmetic(gfx, appearance, scale = 1) {
   gfx.clear();
 
   const spec = getAppearanceRenderSpec(appearance);
+  const s = typeof scale === 'number' && Number.isFinite(scale) && scale > 0 ? scale : 1;
+
+  // Base character back silhouette always renders before optional accessory overlays
+  _drawCharacterBackBase(gfx, spec.characterVisual, s);
+
   const acc = spec.accessory;
   if (!acc.hasOverlay) return;
-
-  const s = typeof scale === 'number' && Number.isFinite(scale) && scale > 0 ? scale : 1;
 
   if (acc.style === 'med_pack') {
     // High-contrast trauma medkit pouch over backpack
@@ -309,6 +570,9 @@ export function drawTopCosmetic(gfx, appearance, scale = 1) {
 
   const spec = getAppearanceRenderSpec(appearance);
   const s = typeof scale === 'number' && Number.isFinite(scale) && scale > 0 ? scale : 1;
+
+  // 0) Base character top silhouette (pauldrons / poncho / stealth blades)
+  _drawCharacterTopBase(gfx, spec.characterVisual, s);
 
   // 1) Outfit overlay (shoulders, pauldrons, collar trim)
   const outfit = spec.outfit;

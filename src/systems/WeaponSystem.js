@@ -8,6 +8,7 @@ const WEAPON_MAP = Object.fromEntries(WEAPONS.map((w) => [w.id, w]));
 export class WeaponSystem {
   constructor(saveManager = null) {
     this.saveManager = null;
+    this.characterMods = null;
     this.activeWeaponId = 'pistol';
     this.runtime = {};
     this.statsCache = {};
@@ -21,8 +22,10 @@ export class WeaponSystem {
     }
   }
 
-  init(saveManager) {
+  init(saveManager, characterMods = null) {
     this.saveManager = saveManager;
+    this.characterMods =
+      characterMods && typeof characterMods === 'object' ? { ...characterMods } : null;
     const data = saveManager?.getData?.() || {};
     const weaponUpgrades = data.weaponUpgrades || {};
     const playerUpgrades = data.playerUpgrades || {};
@@ -31,7 +34,14 @@ export class WeaponSystem {
     this.statsCache = {};
 
     for (const def of WEAPONS) {
-      const stats = computeWeaponStats(def, weaponUpgrades[def.id], playerUpgrades);
+      const stats = computeWeaponStats(
+        def,
+        weaponUpgrades[def.id],
+        playerUpgrades,
+        this.characterMods
+      );
+      stats.fireRateMs = Math.max(45, stats.fireRateMs);
+      stats.reloadMs = Math.max(250, stats.reloadMs);
       this.statsCache[def.id] = stats;
       this.runtime[def.id] = {
         mag: stats.magSize,
@@ -45,6 +55,14 @@ export class WeaponSystem {
     this.reloadTimerMs = 0;
     this.reloadDurationMs = this.getActiveStats().reloadMs;
     this.fireCooldownMs = 0;
+  }
+
+  setCharacterMods(mods = null) {
+    this.characterMods = mods && typeof mods === 'object' ? { ...mods } : null;
+    this.refreshStats();
+    if (!this.reloading) {
+      this.reloadDurationMs = this.getActiveStats().reloadMs;
+    }
   }
 
   _isUnlocked(weaponId) {
@@ -63,7 +81,14 @@ export class WeaponSystem {
     const playerUpgrades = data.playerUpgrades || {};
 
     for (const def of WEAPONS) {
-      const stats = computeWeaponStats(def, weaponUpgrades[def.id], playerUpgrades);
+      const stats = computeWeaponStats(
+        def,
+        weaponUpgrades[def.id],
+        playerUpgrades,
+        this.characterMods
+      );
+      stats.fireRateMs = Math.max(45, stats.fireRateMs);
+      stats.reloadMs = Math.max(250, stats.reloadMs);
       this.statsCache[def.id] = stats;
       if (!this.runtime[def.id]) {
         this.runtime[def.id] = { mag: stats.magSize, reserve: stats.reserveMax };
@@ -213,8 +238,9 @@ export class WeaponSystem {
     return { finishedReload: true };
   }
 
-  addAmmoPercent(pct = 0.35) {
+  addAmmoPercent(pct = 0.35, ammoMult = 1.0) {
     const safePct = Number.isFinite(pct) && pct > 0 ? pct : 0;
+    const safeMult = Number.isFinite(ammoMult) && ammoMult > 0 ? ammoMult : 1.0;
     if (safePct <= 0) return;
 
     for (const def of WEAPONS) {
@@ -223,7 +249,7 @@ export class WeaponSystem {
       const state = this.runtime[def.id];
       if (!stats || !state || stats.infiniteReserve) continue;
 
-      const grant = Math.max(1, Math.ceil(stats.reserveMax * safePct));
+      const grant = Math.max(1, Math.ceil(stats.reserveMax * safePct * safeMult));
       state.reserve = Math.min(stats.reserveMax, state.reserve + grant);
     }
   }

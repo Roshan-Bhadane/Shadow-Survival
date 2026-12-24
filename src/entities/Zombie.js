@@ -10,6 +10,8 @@ export class Zombie {
 
     this.active = false;
     this.isSummon = false;
+    this.isMiniBoss = false;
+    this.miniBossKind = null;
     this.typeId = 'walker';
     this.x = -999;
     this.y = -999;
@@ -43,12 +45,16 @@ export class Zombie {
     this.hurtTimerMs = 0;
     this.attackAnimTimerMs = 0;
     this.flashTimerMs = 0;
+    this.auraTime = 0;
     this.baseScale = 1.0;
     this.currentAnimKey = '';
 
     this.shadow = scene.add.ellipse(this.x, this.y + 6, 40, 24, 0x000000, 0.34);
     this.shadow.setDepth(14);
     this.shadow.setVisible(false);
+
+    // Lazily created only for mini-boss spawns so regular pooled zombies stay lightweight
+    this.auraGraphics = null;
 
     const fallbackTex = scene.textures.exists('zombie_walker_sheet') ? 'zombie_walker_sheet' : '__DEFAULT';
     this.sprite = scene.add.sprite(this.x, this.y, fallbackTex, 0);
@@ -71,11 +77,56 @@ export class Zombie {
     this.sprite.play(key, true);
   }
 
-  spawn(typeId, x, y, hpMult = 1, speedMult = 1) {
+  _ensureAuraGraphics() {
+    if (!this.auraGraphics) {
+      this.auraGraphics = this.scene.add.graphics();
+      this.auraGraphics.setDepth(15);
+      this.auraGraphics.setVisible(false);
+    }
+    return this.auraGraphics;
+  }
+
+  _drawMiniBossAura() {
+    if (!this.isMiniBoss || !this.active) {
+      if (this.auraGraphics) {
+        this.auraGraphics.clear();
+        this.auraGraphics.setVisible(false);
+      }
+      return;
+    }
+    const g = this._ensureAuraGraphics();
+    const pulse = 0.5 + 0.5 * Math.sin(this.auraTime * 6.5);
+    const isElite = this.miniBossKind === 'alpha_elite';
+    const primaryColor = isElite ? 0xff5252 : 0xffb347;
+    const outerColor = isElite ? 0xffb347 : 0xff5252;
+
+    g.clear();
+    // Outer soft halo visible even at 0.50 tactical zoom-out
+    g.lineStyle(6.5, outerColor, 0.20 + pulse * 0.16);
+    g.strokeCircle(this.x, this.y, this.radius + 11 + pulse * 4);
+    // Inner crisp pulsing ring
+    g.lineStyle(3.2, primaryColor, 0.62 + pulse * 0.30);
+    g.strokeCircle(this.x, this.y, this.radius + 7 + pulse * 2.5);
+    g.setVisible(true);
+  }
+
+  spawn(typeId, x, y, hpMult = 1, speedMult = 1, opts = {}) {
     const cfg = ZOMBIE_TYPES[typeId] || ZOMBIE_TYPES.walker;
+    const safeOpts = opts && typeof opts === 'object' ? opts : {};
+    const damageMult =
+      Number.isFinite(safeOpts.damageMult) && safeOpts.damageMult > 0 ? safeOpts.damageMult : 1.0;
+    const rewardMult =
+      Number.isFinite(safeOpts.rewardMult) && safeOpts.rewardMult > 0 ? safeOpts.rewardMult : 1.0;
+    const miniBossKind =
+      safeOpts.miniBossKind === 'alpha_brute' || safeOpts.miniBossKind === 'alpha_elite'
+        ? safeOpts.miniBossKind
+        : null;
+    const isMiniBoss = Boolean(miniBossKind);
 
     this.active = true;
     this.isSummon = false;
+    this.isMiniBoss = isMiniBoss;
+    this.miniBossKind = miniBossKind;
     this.typeId = cfg.id;
     this.x = x;
     this.y = y;
@@ -86,17 +137,22 @@ export class Zombie {
     this.knockVx = 0;
     this.knockVy = 0;
 
-    this.radius = cfg.radius;
-    this.maxHp = Math.max(1, Math.round(cfg.hp * hpMult));
+    const miniHpMult = miniBossKind === 'alpha_brute' ? 1.9 : miniBossKind === 'alpha_elite' ? 1.8 : 1.0;
+    const miniDamageMult = isMiniBoss ? 1.2 : 1.0;
+    const miniCoinMult = isMiniBoss ? 2.6 : 1.0;
+    const miniScoreMult = isMiniBoss ? 3.0 : 1.0;
+
+    this.radius = cfg.radius + (isMiniBoss ? 5 : 0);
+    this.maxHp = Math.max(1, Math.round(cfg.hp * hpMult * miniHpMult));
     this.hp = this.maxHp;
     this.speed = cfg.speed * speedMult;
-    this.damage = cfg.damage;
+    this.damage = Math.max(1, Math.round(cfg.damage * damageMult * miniDamageMult));
     this.ranged = Boolean(cfg.ranged);
-    this.attackRange = cfg.attackRange;
+    this.attackRange = cfg.attackRange + (isMiniBoss ? 6 : 0);
     this.attackCooldownMs = cfg.attackCooldownMs;
     this.attackTimerMs = 200 + Math.random() * 250;
-    this.rewardCoins = cfg.rewardCoins;
-    this.scoreValue = cfg.scoreValue;
+    this.rewardCoins = Math.max(1, Math.round(cfg.rewardCoins * rewardMult * miniCoinMult));
+    this.scoreValue = Math.max(1, Math.round(cfg.scoreValue * rewardMult * miniScoreMult));
 
     this.stuckTimer = 0;
     this.steerAngle = 0;
@@ -107,8 +163,9 @@ export class Zombie {
     this.hurtTimerMs = 0;
     this.attackAnimTimerMs = 0;
     this.flashTimerMs = 0;
-    this.baseScale = (cfg.scale ?? 1.0) * 0.78;
-    this.hpBarWidth = cfg.id === 'tank' ? 50 : cfg.id === 'elite' ? 42 : 34;
+    this.auraTime = 0;
+    this.baseScale = (cfg.scale ?? 1.0) * 0.78 * (isMiniBoss ? 1.18 : 1.0);
+    this.hpBarWidth = (cfg.id === 'tank' ? 50 : cfg.id === 'elite' ? 42 : 34) + (isMiniBoss ? 12 : 0);
 
     const sheetKey = `${cfg.texture}_sheet`;
     if (this.scene.textures.exists(sheetKey)) {
@@ -124,6 +181,8 @@ export class Zombie {
     this.shadow.setSize(shadowW, shadowH);
     this.shadow.setPosition(x + 2, y + 6);
     this.shadow.setVisible(true);
+
+    this._drawMiniBossAura();
 
     this.hpBarGraphics.clear();
     this.hpBarGraphics.setVisible(false);
@@ -143,11 +202,12 @@ export class Zombie {
     this.flashTimerMs = 95;
     this.hurtTimerMs = 135;
 
-    // Knockback resistance varies by archetype
-    const knockResist =
+    // Knockback resistance varies by archetype (mini-bosses resist heavily)
+    const baseResist =
       this.typeId === 'tank' ? 0.25 :
       this.typeId === 'elite' ? 0.52 :
       this.typeId === 'runner' ? 1.12 : 1.0;
+    const knockResist = this.isMiniBoss ? baseResist * 0.45 : baseResist;
 
     this.knockVx = clamp(this.knockVx + knockX * knockResist, -380, 380);
     this.knockVy = clamp(this.knockVy + knockY * knockResist, -380, 380);
@@ -195,6 +255,11 @@ export class Zombie {
     this.sprite.setRotation(this.angle);
     this.shadow.setPosition(this.x + 2, this.y + 6);
 
+    if (this.isMiniBoss) {
+      this.auraTime += dt;
+      this._drawMiniBossAura();
+    }
+
     // Animations
     if (this.hurtTimerMs > 0) {
       this._playAnim(`${this.typeId}_hurt`);
@@ -235,6 +300,7 @@ export class Zombie {
     this.hpBarGraphics.fillRect(bx - 1, by - 1, w + 2, h + 2);
 
     const fillColor =
+      this.isMiniBoss ? (ratio > 0.45 ? COLORS.amber : COLORS.danger) :
       this.typeId === 'toxic' ? COLORS.toxic :
       ratio > 0.5 ? COLORS.danger :
       ratio > 0.25 ? COLORS.amber : 0xff2b2b;
@@ -247,11 +313,17 @@ export class Zombie {
   deactivate() {
     this.active = false;
     this.isSummon = false;
+    this.isMiniBoss = false;
+    this.miniBossKind = null;
     this.knockVx = 0;
     this.knockVy = 0;
     this.sprite.setVisible(false);
     this.sprite.clearTint();
     this.shadow.setVisible(false);
+    if (this.auraGraphics) {
+      this.auraGraphics.clear();
+      this.auraGraphics.setVisible(false);
+    }
     this.hpBarGraphics.clear();
     this.hpBarGraphics.setVisible(false);
   }
@@ -259,6 +331,7 @@ export class Zombie {
   destroy() {
     this.sprite?.destroy();
     this.shadow?.destroy();
+    this.auraGraphics?.destroy();
     this.hpBarGraphics?.destroy();
   }
 }

@@ -2,6 +2,7 @@ import { WORLD, ZOMBIE_TYPES, BOSS_TYPES, PICKUPS } from '../config.js';
 import { clamp } from '../utils/math.js';
 import { resolveCircleObstacles, clampToWorld } from '../systems/CollisionSystem.js';
 import { createCosmeticLayers, getAppearanceRenderSpec } from '../systems/SurvivorAppearanceSystem.js';
+import { getCharacterAbility, ACTIVE_ABILITY_LABEL } from '../systems/CharacterAbilities.js';
 
 /**
  * Safely registers all player, zombie, and boss sprite sheet animations once per scene.
@@ -82,12 +83,32 @@ export class Player {
     this.hurtAnimTimerMs = 0;
     this.hitFlashTimerMs = 0;
     this.shieldFlashTimerMs = 0;
+    this.dodgeFlashTimerMs = 0;
 
     this.buffs = {
       damage: 0,
       speed: 0,
       shield: 0
     };
+
+    // Character ability runtime state
+    this.abilityCooldownMs = 0;
+    this.abilityActiveMs = 0;
+    this.abilityWaveUses = 0;
+    this.slowTimerMs = 0;
+    this.slowFactor = 1.0;
+    this.dashVx = 0;
+    this.dashVy = 0;
+    this.dashRemainingMs = 0;
+    this.dashAfterimageAccum = 0;
+    // Bounded fixed-size afterimage pool (<= 5 entries, zero per-frame allocations)
+    this.dashAfterimages = [
+      { active: false, x: 0, y: 0, angle: 0, alpha: 0, color: 0xff4d4d },
+      { active: false, x: 0, y: 0, angle: 0, alpha: 0, color: 0xff4d4d },
+      { active: false, x: 0, y: 0, angle: 0, alpha: 0, color: 0xff4d4d },
+      { active: false, x: 0, y: 0, angle: 0, alpha: 0, color: 0xff4d4d },
+      { active: false, x: 0, y: 0, angle: 0, alpha: 0, color: 0xff4d4d }
+    ];
 
     this.hasteTrail = [];
     this.hasteSpawnAccum = 0;
@@ -98,9 +119,12 @@ export class Player {
     this.shadow = scene.add.ellipse(x, y + 6, 40, 24, 0x000000, 0.38);
     this.shadow.setDepth(18);
 
-    // Haste trail & damage/shield FX layers
+    // Haste trail, ability FX & damage/shield FX layers
     this.hasteGraphics = scene.add.graphics();
     this.hasteGraphics.setDepth(19);
+
+    this.abilityGraphics = scene.add.graphics();
+    this.abilityGraphics.setDepth(19.5);
 
     this.auraGraphics = scene.add.graphics();
     this.auraGraphics.setDepth(20);
@@ -116,6 +140,9 @@ export class Player {
         : null);
     this.appearanceSpec = getAppearanceRenderSpec(initialAppearance);
     this.baseTint = this.appearanceSpec.baseTint ?? 0xffffff;
+    this.characterId = this.appearanceSpec.characterId || 'default';
+    this.abilityDef = getCharacterAbility(this.characterId);
+    this.passive = this.abilityDef.passive;
 
     this.cosmeticLayers = createCosmeticLayers(scene, initialAppearance, 22, this.spriteScale);
     this.cosmeticBackGfx = this.cosmeticLayers.backGfx;
@@ -147,14 +174,59 @@ export class Player {
   }
 
   setAppearance(appearance) {
+    const prevCharId = this.characterId;
     this.appearanceSpec = getAppearanceRenderSpec(appearance);
     this.baseTint = this.appearanceSpec.baseTint ?? 0xffffff;
+    this.characterId = this.appearanceSpec.characterId || 'default';
+    this.abilityDef = getCharacterAbility(this.characterId);
+    this.passive = this.abilityDef.passive;
+
+    if (prevCharId !== this.characterId) {
+      this.abilityCooldownMs = 0;
+      this.abilityActiveMs = 0;
+      this.abilityWaveUses = 0;
+      this.dashVx = 0;
+      this.dashVy = 0;
+      this.dashRemainingMs = 0;
+      this._clearAfterimages();
+    }
+
     if (this.cosmeticLayers && typeof this.cosmeticLayers.redraw === 'function') {
       this.cosmeticLayers.redraw(this.appearanceSpec.equipped, this.spriteScale);
     }
     if (this.hitFlashTimerMs <= 0 && this.buffs.damage <= 0) {
       this._applyBaseTint();
     }
+  }
+
+  _clearAfterimages() {
+    for (let i = 0; i < this.dashAfterimages.length; i++) {
+      this.dashAfterimages[i].active = false;
+      this.dashAfterimages[i].alpha = 0;
+    }
+  }
+
+  _spawnAfterimage(color = 0xff4d4d, alpha = 0.55) {
+    let slot = null;
+    let lowestAlpha = Infinity;
+    for (let i = 0; i < this.dashAfterimages.length; i++) {
+      const entry = this.dashAfterimages[i];
+      if (!entry.active) {
+        slot = entry;
+        break;
+      }
+      if (entry.alpha < lowestAlpha) {
+        lowestAlpha = entry.alpha;
+        slot = entry;
+      }
+    }
+    if (!slot) return;
+    slot.active = true;
+    slot.x = this.x;
+    slot.y = this.y;
+    slot.angle = this.angle;
+    slot.alpha = alpha;
+    slot.color = color;
   }
 
   _playAnim(key) {
@@ -179,6 +251,15 @@ export class Player {
     if (this.hurtAnimTimerMs > 0) this.hurtAnimTimerMs = Math.max(0, this.hurtAnimTimerMs - dtMs);
     if (this.hitFlashTimerMs > 0) this.hitFlashTimerMs = Math.max(0, this.hitFlashTimerMs - dtMs);
     if (this.shieldFlashTimerMs > 0) this.shieldFlashTimerMs = Math.max(0, this.shieldFlashTimerMs - dtMs);
+    if (this.dodgeFlashTimerMs > 0) this.dodgeFlashTimerMs = Math.max(0, this.dodgeFlashTimerMs - dtMs);
+    if (this.abilityCooldownMs > 0) this.abilityCooldownMs = Math.max(0, this.abilityCooldownMs - dtMs);
+    if (this.abilityActiveMs > 0) this.abilityActiveMs = Math.max(0, this.abilityActiveMs - dtMs);
+    if (this.slowTimerMs > 0) {
+      this.slowTimerMs = Math.max(0, this.slowTimerMs - dtMs);
+      if (this.slowTimerMs <= 0) {
+        this.slowFactor = 1.0;
+      }
+    }
 
     for (const buffKey of ['damage', 'speed', 'shield']) {
       if (this.buffs[buffKey] > 0) {
@@ -189,8 +270,13 @@ export class Player {
     if (!this.alive) {
       this.vx = 0;
       this.vy = 0;
+      this.dashRemainingMs = 0;
+      this.dashVx = 0;
+      this.dashVy = 0;
+      this._clearAfterimages();
       this._playAnim('player_death');
       this.hasteGraphics.clear();
+      this.abilityGraphics?.clear();
       this.auraGraphics.clear();
       this.shieldGraphics.clear();
       return;
@@ -205,17 +291,54 @@ export class Player {
       my /= len;
     }
 
-    const speed = this.baseSpeed * this.getSpeedMultiplier();
-    this.vx = mx * speed;
-    this.vy = my * speed;
-    this.x += this.vx * dt;
-    this.y += this.vy * dt;
+    if (this.dashRemainingMs > 0) {
+      // Wall-safe sub-stepped Phase Step dash (never tunnels through obstacles or bounds)
+      const stepMs = Math.min(dtMs, this.dashRemainingMs);
+      const stepSec = stepMs / 1000;
+      const totalDx = this.dashVx * stepSec;
+      const totalDy = this.dashVy * stepSec;
+      const dist = Math.hypot(totalDx, totalDy);
+      const subSteps = Math.max(1, Math.ceil(dist / 18));
+      const subDx = totalDx / subSteps;
+      const subDy = totalDy / subSteps;
 
-    // World bounds + obstacle resolution
-    clampToWorld(this, WORLD.padding);
-    if (obstacles && obstacles.length > 0) {
-      resolveCircleObstacles(this, obstacles);
+      this.vx = this.dashVx;
+      this.vy = this.dashVy;
+
+      for (let i = 0; i < subSteps; i++) {
+        this.x += subDx;
+        this.y += subDy;
+        clampToWorld(this, WORLD.padding);
+        if (obstacles && obstacles.length > 0) {
+          resolveCircleObstacles(this, obstacles);
+          clampToWorld(this, WORLD.padding);
+        }
+      }
+
+      this.dashRemainingMs = Math.max(0, this.dashRemainingMs - stepMs);
+      if (this.dashRemainingMs <= 0) {
+        this.dashVx = 0;
+        this.dashVy = 0;
+      }
+
+      this.dashAfterimageAccum += dtMs;
+      if (this.dashAfterimageAccum >= 45) {
+        this.dashAfterimageAccum = 0;
+        this._spawnAfterimage(this.abilityDef.accentColor, 0.56);
+      }
+    } else {
+      const speed = this.baseSpeed * this.getSpeedMultiplier();
+      this.vx = mx * speed;
+      this.vy = my * speed;
+      this.x += this.vx * dt;
+      this.y += this.vy * dt;
+
+      // World bounds + obstacle resolution
       clampToWorld(this, WORLD.padding);
+      if (obstacles && obstacles.length > 0) {
+        resolveCircleObstacles(this, obstacles);
+        clampToWorld(this, WORLD.padding);
+      }
     }
 
     if (typeof aimAngle === 'number' && !Number.isNaN(aimAngle)) {
@@ -246,9 +369,13 @@ export class Player {
       this._playAnim('player_idle');
     }
 
-    // Hit / buff tint feedback
+    // Hit / buff / ability tint feedback
     if (this.hitFlashTimerMs > 0) {
       this.sprite.setTint(0xff6b6b);
+    } else if (this.dodgeFlashTimerMs > 0) {
+      this.sprite.setTint(0xe9ecef);
+    } else if (this.dashRemainingMs > 0) {
+      this.sprite.setTint(0xffa8a8);
     } else if (this.buffs.damage > 0) {
       const pulse = 0.5 + 0.5 * Math.sin(this.animTime * 10);
       this.sprite.setTint(pulse > 0.5 ? 0xffd8d8 : this.baseTint);
@@ -257,6 +384,79 @@ export class Player {
     }
 
     this._renderBuffEffects(dt, isMoving);
+    this._renderAbilityEffects(dt, isMoving);
+  }
+
+  _renderAbilityEffects(dt, isMoving) {
+    if (!this.abilityGraphics) return;
+    this.abilityGraphics.clear();
+
+    const activeId = this.abilityDef.active.id;
+
+    // Spawn amber trail ghosts during Adrenaline Surge movement (reuses fixed pool)
+    if (activeId === 'adrenaline_surge' && this.abilityActiveMs > 0 && isMoving) {
+      this.dashAfterimageAccum += dt * 1000;
+      if (this.dashAfterimageAccum >= 52) {
+        this.dashAfterimageAccum = 0;
+        this._spawnAfterimage(0xf08c00, 0.48);
+      }
+    }
+
+    // Update & render fixed-size afterimage pool (Phase Step / Adrenaline Surge)
+    for (let i = 0; i < this.dashAfterimages.length; i++) {
+      const img = this.dashAfterimages[i];
+      if (!img.active) continue;
+      img.alpha -= dt * 2.2;
+      if (img.alpha <= 0.02) {
+        img.active = false;
+        img.alpha = 0;
+        continue;
+      }
+      this.abilityGraphics.fillStyle(img.color, img.alpha * 0.42);
+      this.abilityGraphics.fillCircle(img.x, img.y, this.radius * 0.94);
+      this.abilityGraphics.lineStyle(2, img.color, img.alpha * 0.82);
+      this.abilityGraphics.strokeCircle(img.x, img.y, this.radius * 1.12);
+    }
+
+    // Steady Stance steel-blue tactical ring
+    if (activeId === 'steady_stance' && this.abilityActiveMs > 0) {
+      const pulse = 0.5 + 0.5 * Math.sin(this.animTime * 9);
+      const r = this.radius + 11 + pulse * 2;
+      this.abilityGraphics.lineStyle(2.4, 0x4dabf7, 0.65 + pulse * 0.25);
+      this.abilityGraphics.strokeCircle(this.x, this.y, r);
+      this.abilityGraphics.fillStyle(0x4dabf7, 0.07 + pulse * 0.04);
+      this.abilityGraphics.fillCircle(this.x, this.y, r);
+
+      // Four crisp crosshair ticks aligned to player facing
+      for (let i = 0; i < 4; i++) {
+        const a = this.angle + i * (Math.PI / 2);
+        const ca = Math.cos(a);
+        const sa = Math.sin(a);
+        this.abilityGraphics.lineStyle(2.4, 0xd0ebff, 0.9);
+        this.abilityGraphics.lineBetween(
+          this.x + ca * (r - 3),
+          this.y + sa * (r - 3),
+          this.x + ca * (r + 5),
+          this.y + sa * (r + 5)
+        );
+      }
+    }
+
+    // Adrenaline Surge amber glow aura
+    if (activeId === 'adrenaline_surge' && this.abilityActiveMs > 0) {
+      const pulse = 0.5 + 0.5 * Math.sin(this.animTime * 12);
+      const r = this.radius + 9 + pulse * 3;
+      this.abilityGraphics.lineStyle(2.2, 0xffb347, 0.55 + pulse * 0.3);
+      this.abilityGraphics.strokeCircle(this.x, this.y, r);
+      this.abilityGraphics.fillStyle(0xf08c00, 0.08 + pulse * 0.05);
+      this.abilityGraphics.fillCircle(this.x, this.y, r);
+    }
+
+    // Subtle slow indicator ring when slowed
+    if (this.slowTimerMs > 0) {
+      this.abilityGraphics.lineStyle(2, 0x82c91e, 0.55);
+      this.abilityGraphics.strokeCircle(this.x, this.y, this.radius + 6);
+    }
   }
 
   _renderBuffEffects(dt, isMoving) {
@@ -331,48 +531,191 @@ export class Player {
     }
   }
 
-  takeDamage(amt, ignoreInvuln = false) {
+  takeDamage(amt, ignoreInvuln = false, opts = {}) {
     if (!this.alive || amt <= 0) {
-      return { applied: false, damage: 0, blocked: false, died: false };
+      return { applied: false, damage: 0, blocked: false, dodged: false, died: false };
     }
 
     if (this.hasShield()) {
       this.shieldFlashTimerMs = 180;
       this.invulnTimerMs = Math.max(this.invulnTimerMs, 160);
-      return { applied: false, damage: 0, blocked: true, died: false };
+      return { applied: false, damage: 0, blocked: true, dodged: false, died: false };
     }
 
     if (!ignoreInvuln && this.invulnTimerMs > 0) {
-      return { applied: false, damage: 0, blocked: false, died: false };
+      return { applied: false, damage: 0, blocked: false, dodged: false, died: false };
+    }
+
+    // Operative passive dodge (boss attacks bypass dodge)
+    const isBoss = Boolean(opts && opts.isBoss);
+    const dodgeChance = this.passive?.dodgeChance || 0;
+    if (!isBoss && !ignoreInvuln && dodgeChance > 0) {
+      const rng = opts && typeof opts.rng === 'function' ? opts.rng : Math.random;
+      if (rng() < dodgeChance) {
+        this.dodgeFlashTimerMs = 220;
+        return { applied: false, damage: 0, blocked: false, dodged: true, died: false };
+      }
     }
 
     const dmg = Math.max(1, Math.round(amt));
     this.hp = Math.max(0, this.hp - dmg);
-    this.invulnTimerMs = 280;
+    this.invulnTimerMs = this.passive?.invulnMs || 280;
     this.hurtAnimTimerMs = 220;
     this.hitFlashTimerMs = 140;
 
     if (this.hp <= 0) {
       this.alive = false;
+      this.dashRemainingMs = 0;
       this._playAnim('player_death');
-      return { applied: true, damage: dmg, blocked: false, died: true };
+      return { applied: true, damage: dmg, blocked: false, dodged: false, died: true };
     }
 
     this._playAnim('player_hurt');
-    return { applied: true, damage: dmg, blocked: false, died: false };
+    return { applied: true, damage: dmg, blocked: false, dodged: false, died: false };
   }
 
   heal(amt) {
     if (!this.alive || amt <= 0) return 0;
     const before = this.hp;
-    this.hp = clamp(this.hp + Math.round(amt), 0, this.maxHp);
+    const scaled = amt * (this.passive?.healMult || 1.0);
+    this.hp = clamp(this.hp + Math.round(scaled), 0, this.maxHp);
     return this.hp - before;
   }
 
   grantBuff(type, durationMs) {
     if (!(type in this.buffs)) return;
-    const dur = durationMs ?? PICKUPS[type]?.durationMs ?? 8000;
+    const baseDur = durationMs ?? PICKUPS[type]?.durationMs ?? 8000;
+    const dur = Math.round(baseDur * (this.passive?.buffDurationMult || 1.0));
     this.buffs[type] = Math.max(this.buffs[type], dur);
+  }
+
+  applySlow(factor = 0.75, durationMs = 1500) {
+    if (!this.alive) return false;
+    if (this.abilityActiveMs > 0 && this.abilityDef.active.clearsSlow) {
+      return false;
+    }
+    const safeFactor = clamp(Number.isFinite(factor) ? factor : 0.75, 0.25, 1.0);
+    const safeDur = Math.max(0, Number.isFinite(durationMs) ? durationMs : 0);
+    if (safeDur <= 0 || safeFactor >= 1.0) return false;
+
+    this.slowFactor = this.slowTimerMs > 0 ? Math.min(this.slowFactor, safeFactor) : safeFactor;
+    this.slowTimerMs = Math.max(this.slowTimerMs, safeDur);
+    return true;
+  }
+
+  onNewWave() {
+    this.abilityWaveUses = 0;
+  }
+
+  tryActivateAbility(moveX = 0, moveY = 0, obstacles = [], callbacks = {}) {
+    if (!this.alive) return { activated: false, reason: 'dead' };
+    if (this.abilityCooldownMs > 0) return { activated: false, reason: 'cooldown' };
+    if (this.abilityActiveMs > 0) return { activated: false, reason: 'active' };
+
+    const active = this.abilityDef.active;
+    const maxPerWave = active.maxPerWave || 0;
+    if (maxPerWave > 0 && this.abilityWaveUses >= maxPerWave) {
+      return { activated: false, reason: 'wave_limit' };
+    }
+
+    if (active.id === 'supply_flare') {
+      const dropType = this.hp / Math.max(1, this.maxHp) < 0.6 ? 'health' : 'ammo';
+      const ok =
+        typeof callbacks?.onSupplyFlare === 'function'
+          ? callbacks.onSupplyFlare(this.x, this.y, dropType)
+          : false;
+      if (ok === false) {
+        return { activated: false, reason: 'failed' };
+      }
+      this.abilityWaveUses += 1;
+      this.abilityCooldownMs = active.cooldownMs;
+      this.abilityActiveMs = 0;
+      callbacks?.onAbilityActivated?.('supply_flare', { dropType });
+      return { activated: true, id: 'supply_flare', dropType };
+    }
+
+    if (active.id === 'steady_stance') {
+      this.abilityActiveMs = active.durationMs;
+      this.abilityCooldownMs = active.cooldownMs;
+      callbacks?.onAbilityActivated?.('steady_stance');
+      return { activated: true, id: 'steady_stance' };
+    }
+
+    if (active.id === 'adrenaline_surge') {
+      this.slowTimerMs = 0;
+      this.slowFactor = 1.0;
+      this.abilityActiveMs = active.durationMs;
+      this.abilityCooldownMs = active.cooldownMs;
+      this.dashAfterimageAccum = 0;
+      this._spawnAfterimage(0xf08c00, 0.5);
+      callbacks?.onAbilityActivated?.('adrenaline_surge');
+      return { activated: true, id: 'adrenaline_surge' };
+    }
+
+    if (active.id === 'phase_step') {
+      let dx = Number.isFinite(moveX) ? moveX : 0;
+      let dy = Number.isFinite(moveY) ? moveY : 0;
+      const len = Math.hypot(dx, dy);
+      if (len > 0.05) {
+        dx /= len;
+        dy /= len;
+      } else {
+        dx = Math.cos(this.angle);
+        dy = Math.sin(this.angle);
+      }
+
+      const durMs = active.durationMs || 260;
+      const dashDist = active.dashDistance || 120;
+      const speedPxPerSec = dashDist / (durMs / 1000);
+
+      this.dashVx = dx * speedPxPerSec;
+      this.dashVy = dy * speedPxPerSec;
+      this.dashRemainingMs = durMs;
+      this.dashAfterimageAccum = 0;
+      this.invulnTimerMs = Math.max(this.invulnTimerMs, durMs);
+      this.abilityActiveMs = durMs;
+      this.abilityCooldownMs = active.cooldownMs;
+      this._spawnAfterimage(this.abilityDef.accentColor, 0.62);
+
+      // Keep position guaranteed valid immediately if obstacles were supplied
+      clampToWorld(this, WORLD.padding);
+      if (obstacles && obstacles.length > 0) {
+        resolveCircleObstacles(this, obstacles);
+        clampToWorld(this, WORLD.padding);
+      }
+
+      callbacks?.onAbilityActivated?.('phase_step');
+      return { activated: true, id: 'phase_step' };
+    }
+
+    return { activated: false, reason: 'unknown' };
+  }
+
+  getAbilityState() {
+    const active = this.abilityDef.active;
+    const maxPerWave = active.maxPerWave || 0;
+    const waveExhausted = maxPerWave > 0 && this.abilityWaveUses >= maxPerWave;
+    const ready =
+      this.alive && this.abilityCooldownMs <= 0 && this.abilityActiveMs <= 0 && !waveExhausted;
+
+    return {
+      id: active.id,
+      name: active.name,
+      shortName: active.shortName,
+      className: this.abilityDef.className,
+      active: this.abilityActiveMs > 0,
+      cooldownMs: this.abilityCooldownMs,
+      maxCooldownMs: active.cooldownMs,
+      activeMs: this.abilityActiveMs,
+      maxActiveMs: active.durationMs || 0,
+      ready,
+      waveExhausted,
+      waveUses: this.abilityWaveUses,
+      maxPerWave,
+      keyLabel: ACTIVE_ABILITY_LABEL,
+      accentColor: this.abilityDef.accentColor,
+      accentHex: this.abilityDef.accentHex
+    };
   }
 
   getBuffRemaining(type) {
@@ -384,8 +727,13 @@ export class Player {
   }
 
   getSpeedMultiplier() {
+    const passiveBonus = this.passive?.moveSpeedBonus || 0;
     const hasteMult = this.buffs.speed > 0 ? 1.38 : 1.0;
-    return (1 + this.moveSpeedBonus) * hasteMult;
+    const activeMoveMult =
+      this.abilityActiveMs > 0 ? this.abilityDef.active.activeMoveSpeedMult || 1.0 : 1.0;
+    const capped = Math.min(1.85, (1 + this.moveSpeedBonus + passiveBonus) * hasteMult * activeMoveMult);
+    const slowMult = this.slowTimerMs > 0 ? this.slowFactor : 1.0;
+    return capped * slowMult;
   }
 
   hasShield() {
@@ -426,6 +774,18 @@ export class Player {
     this.hurtAnimTimerMs = 0;
     this.hitFlashTimerMs = 0;
     this.shieldFlashTimerMs = 0;
+    this.dodgeFlashTimerMs = 0;
+    this.abilityCooldownMs = 0;
+    this.abilityActiveMs = 0;
+    this.abilityWaveUses = 0;
+    this.slowTimerMs = 0;
+    this.slowFactor = 1.0;
+    this.dashVx = 0;
+    this.dashVy = 0;
+    this.dashRemainingMs = 0;
+    this.dashAfterimageAccum = 0;
+    this._clearAfterimages();
+    this.abilityGraphics?.clear();
     this.buffs.damage = 0;
     this.buffs.speed = 0;
     this.buffs.shield = 0;
@@ -447,6 +807,7 @@ export class Player {
     this.cosmeticTopGfx?.setVisible(visible);
     this.shadow.setVisible(visible);
     this.hasteGraphics.setVisible(visible);
+    this.abilityGraphics?.setVisible(visible);
     this.auraGraphics.setVisible(visible);
     this.shieldGraphics.setVisible(visible);
   }
@@ -457,6 +818,7 @@ export class Player {
     this.cosmeticTopGfx?.destroy();
     this.shadow?.destroy();
     this.hasteGraphics?.destroy();
+    this.abilityGraphics?.destroy();
     this.auraGraphics?.destroy();
     this.shieldGraphics?.destroy();
   }

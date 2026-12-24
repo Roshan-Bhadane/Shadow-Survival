@@ -6,7 +6,7 @@ import { BUTTON_HIT_SLOP, computeTwinStickLayout } from '../utils/mobileLayout.j
 export const MOBILE_CONTROLS_STORAGE_KEY = 'shadow_survival_mobile_controls_v1';
 export const MOBILE_CONTROLS_VERSION = 1;
 
-export const CONTROL_IDS = ['moveStick', 'aimStick', 'fireIndicator', 'reloadBtn', 'swapBtn', 'scopeBtn'];
+export const CONTROL_IDS = ['moveStick', 'aimStick', 'fireIndicator', 'reloadBtn', 'swapBtn', 'scopeBtn', 'abilityBtn'];
 
 export const CONTROL_LIMITS = {
   size: { min: 0.65, max: 1.45, step: 0.05 },
@@ -51,6 +51,12 @@ export const CONTROL_META = {
   scopeBtn: {
     label: 'SCOPE / ZOOM BUTTON',
     shortLabel: 'SCOPE',
+    kind: 'button',
+    configurableFields: ['size', 'opacity']
+  },
+  abilityBtn: {
+    label: 'ABILITY BUTTON',
+    shortLabel: 'SKILL',
     kind: 'button',
     configurableFields: ['size', 'opacity']
   }
@@ -101,6 +107,12 @@ const DEFAULT_CONFIG = Object.freeze({
       opacity: 0.9
     }),
     scopeBtn: Object.freeze({
+      x: null,
+      y: null,
+      size: 1.0,
+      opacity: 0.9
+    }),
+    abilityBtn: Object.freeze({
       x: null,
       y: null,
       size: 1.0,
@@ -544,6 +556,36 @@ export function resolveControlLayout(width, height, safeArea = null, cfg = null)
     isCustom: c.scopeBtn.x !== null || c.scopeBtn.y !== null || scopeSize !== 1.0
   };
 
+  // Ability button (ergonomic left-thumb tap cleanly above moveStick, clear of right-side cluster & weapon card)
+  const abilitySize = c.abilityBtn.size;
+  const abilityRadius = Math.round(base.btnRadius * abilitySize);
+  const abilityDefaultX = base.leftOrigin.x;
+  const abilityDefaultY = base.isPortrait
+    ? Math.max(
+        safe.top + base.btnRadius + 96,
+        base.leftOrigin.y - base.leftBaseRadius - base.btnRadius - 18
+      )
+    : Math.max(
+        safe.top + base.btnRadius + 68,
+        base.leftOrigin.y - base.leftBaseRadius - base.btnRadius - 18
+      );
+  const abilityRawX = c.abilityBtn.x !== null ? c.abilityBtn.x * w : abilityDefaultX;
+  const abilityRawY = c.abilityBtn.y !== null ? c.abilityBtn.y * h : abilityDefaultY;
+  const abilityPos = clampPixelCenter(abilityRawX, abilityRawY, w, h, abilityRadius, abilityRadius, safe);
+  const abilityBtn = {
+    id: 'abilityBtn',
+    x: abilityPos.x,
+    y: abilityPos.y,
+    radius: abilityRadius,
+    visualRadius: abilityRadius,
+    baseRadius: abilityRadius,
+    maxRadius: abilityRadius,
+    hitRadius: abilityRadius + BUTTON_HIT_SLOP,
+    size: abilitySize,
+    opacity: c.abilityBtn.opacity,
+    isCustom: c.abilityBtn.x !== null || c.abilityBtn.y !== null || abilitySize !== 1.0
+  };
+
   const badgeBounds = {
     left: fireIndicator.x - badgeW / 2,
     right: fireIndicator.x + badgeW / 2,
@@ -569,6 +611,7 @@ export function resolveControlLayout(width, height, safeArea = null, cfg = null)
     reloadBtn,
     swapBtn,
     scopeBtn,
+    abilityBtn,
     reloadHitBounds: {
       left: reloadBtn.x - reloadBtn.hitRadius,
       right: reloadBtn.x + reloadBtn.hitRadius,
@@ -587,13 +630,20 @@ export function resolveControlLayout(width, height, safeArea = null, cfg = null)
       top: scopeBtn.y - scopeBtn.hitRadius,
       bottom: scopeBtn.y + scopeBtn.hitRadius
     },
+    abilityHitBounds: {
+      left: abilityBtn.x - abilityBtn.hitRadius,
+      right: abilityBtn.x + abilityBtn.hitRadius,
+      top: abilityBtn.y - abilityBtn.hitRadius,
+      bottom: abilityBtn.y + abilityBtn.hitRadius
+    },
     controls: {
       moveStick,
       aimStick,
       fireIndicator,
       reloadBtn,
       swapBtn,
-      scopeBtn
+      scopeBtn,
+      abilityBtn
     },
     moveParams: {
       sensitivity: c.moveStick.sensitivity,

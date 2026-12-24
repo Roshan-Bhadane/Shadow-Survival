@@ -10,9 +10,10 @@ export class BossManager {
 
   /**
    * Spawns a boss cleanly away from the player.
-   * waveScale multiplies base boss HP (default 1).
+   * scaleOrOpts can be a numeric HP multiplier (backwards-compatible) or
+   * { hpMult, damageMult, speedMult, rewardMult, enrageEnabled }.
    */
-  spawnBoss(bossId, map, playerPos, waveScale = 1, obstacles = []) {
+  spawnBoss(bossId, map, playerPos, scaleOrOpts = 1, obstacles = []) {
     if (!this.boss) {
       this.boss = new Boss(this.scene);
     } else if (this.boss.active) {
@@ -21,7 +22,7 @@ export class BossManager {
 
     const listObstacles = obstacles.length > 0 ? obstacles : (map?.obstacles || []);
     const pt = this.spawnManager.getBossSpawnPoint(map, playerPos, listObstacles);
-    this.boss.spawn(bossId, pt.x, pt.y, waveScale);
+    this.boss.spawn(bossId, pt.x, pt.y, scaleOrOpts);
     return this.boss;
   }
 

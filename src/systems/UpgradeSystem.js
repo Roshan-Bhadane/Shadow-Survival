@@ -53,7 +53,7 @@ export function getPlayerBonusStats(playerUpgrades = {}) {
   };
 }
 
-export function computeWeaponStats(weaponDef, weaponUpgrades = {}, playerUpgrades = {}) {
+export function computeWeaponStats(weaponDef, weaponUpgrades = {}, playerUpgrades = {}, characterMods = null) {
   const dmgDef = WEAPON_STAT_MAP.damage;
   const rateDef = WEAPON_STAT_MAP.fireRate;
   const magDef = WEAPON_STAT_MAP.magazine;
@@ -68,19 +68,41 @@ export function computeWeaponStats(weaponDef, weaponUpgrades = {}, playerUpgrade
   const accLvl = getSafeLevel(weaponUpgrades, 'accuracy', accDef.maxLevel);
   const ammoLvl = getSafeLevel(playerUpgrades, 'ammoBonus', ammoDef.maxLevel);
 
-  const damage = Math.max(1, Math.round(weaponDef.damage * (1 + dmgLvl * dmgDef.multPerLvl)));
+  const charDmgMult =
+    characterMods && Number.isFinite(characterMods.damageMult) && characterMods.damageMult > 0
+      ? characterMods.damageMult
+      : 1;
+  const charRateMult =
+    characterMods && Number.isFinite(characterMods.fireRateMult) && characterMods.fireRateMult > 0
+      ? characterMods.fireRateMult
+      : 1;
+  const charReloadMult =
+    characterMods && Number.isFinite(characterMods.reloadMult) && characterMods.reloadMult > 0
+      ? characterMods.reloadMult
+      : 1;
+  const charSpreadMult =
+    characterMods && Number.isFinite(characterMods.spreadMult) && characterMods.spreadMult > 0
+      ? characterMods.spreadMult
+      : 1;
+
+  const damage = Math.max(
+    1,
+    Math.round(weaponDef.damage * (1 + dmgLvl * dmgDef.multPerLvl) * charDmgMult)
+  );
   const fireRateMs = Math.max(
     45,
-    Math.round(weaponDef.fireRateMs / (1 + rateLvl * rateDef.multPerLvl))
+    Math.round((weaponDef.fireRateMs / (1 + rateLvl * rateDef.multPerLvl)) * charRateMult)
   );
   const magSize = Math.max(1, Math.round(weaponDef.magSize * (1 + magLvl * magDef.multPerLvl)));
   const reloadMs = Math.max(
     250,
-    Math.round(weaponDef.reloadMs / (1 + reloadLvl * reloadDef.multPerLvl))
+    Math.round((weaponDef.reloadMs / (1 + reloadLvl * reloadDef.multPerLvl)) * charReloadMult)
   );
   const spreadDeg = Math.max(
     0.15,
-    Number((weaponDef.spreadDeg * Math.pow(1 - accDef.multPerLvl, accLvl)).toFixed(3))
+    Number(
+      (weaponDef.spreadDeg * Math.pow(1 - accDef.multPerLvl, accLvl) * charSpreadMult).toFixed(3)
+    )
   );
 
   const infiniteReserve = Boolean(weaponDef.infiniteReserve);

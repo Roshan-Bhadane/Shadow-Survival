@@ -47,7 +47,28 @@ import {
   sanitizeCosmeticSave
 } from '../src/systems/CosmeticSaveManager.js';
 import { getAppearanceRenderSpec } from '../src/systems/SurvivorAppearanceSystem.js';
-import { ACHIEVEMENTS } from '../src/config.js';
+import {
+  ACTIVE_ABILITY_KEY,
+  CHARACTER_ABILITIES,
+  getCharacterAbility,
+  getCharacterPassiveMods,
+  getEffectiveWeaponMods,
+  rollCriticalHit
+} from '../src/systems/CharacterAbilities.js';
+import {
+  ENDLESS_MODIFIERS,
+  TIERS,
+  computeBossHpMult,
+  computeBossSpeedMult,
+  computeEnemyDamageMult,
+  computeRewardMult,
+  computeZombieHpMult,
+  getBossRotationForMap,
+  getTierForWave,
+  getWaveDescriptor,
+  pickEventEnemyType
+} from '../src/systems/WaveDirector.js';
+import { ACHIEVEMENTS, CAMPAIGN_MISSIONS } from '../src/config.js';
 import {
   CameraZoomController,
   DEFAULT_ZOOM_LEVEL,
@@ -1335,4 +1356,222 @@ test('Phase 17: Appearance spec & source integration checks (Armory no truncatio
   assert.match(playerSrc, /this\.radius = options\.radius \?\? 18/);
 });
 
-console.log(`\nALL ${passed} CORE, PHASE 13, 14, 14.1, 15, 16 & 17 REGRESSION TESTS PASSED.\n`);
+// --- Phase 18 Tests: Character Abilities, Visual Distinction, WaveDirector, Boss Enrage, Mobile Ability Btn ---
+test('Phase 18: All 4 character abilities resolve validly, enforce weapon floors & crit math', () => {
+  for (const id of ['default', 'soldier', 'scout', 'operative']) {
+    const ab = getCharacterAbility(id);
+    assert.ok(ab.className && ab.passive && ab.active);
+    assert.ok(ab.active.cooldownMs >= 5000);
+    const passive = getCharacterPassiveMods(id);
+    assert.equal(typeof passive.coinMult, 'number');
+  }
+  assert.equal(getCharacterAbility('nonexistent').id, 'default');
+  assert.equal(CHARACTER_ABILITIES.default.passive.coinMult, 1.2);
+  assert.equal(CHARACTER_ABILITIES.scout.passive.buffDurationMult, 1.25);
+  assert.equal(CHARACTER_ABILITIES.operative.passive.invulnMs, 420);
+  assert.equal(CHARACTER_ABILITIES.operative.passive.dodgeChance, 0.12);
+
+  // Soldier passive + active Steady Stance never violate 45ms fireRate or 250ms reload floors
+  const hmg = WEAPONS.find((w) => w.id === 'hmg');
+  const maxUpg = { damage: 5, fireRate: 5, magazine: 5, reload: 5, accuracy: 5 };
+  const soldierActiveMods = getEffectiveWeaponMods('soldier', 3500);
+  const stats = computeWeaponStats(hmg, maxUpg, { ammoBonus: 5 }, soldierActiveMods);
+  assert.ok(stats.fireRateMs >= 45, `HMG fireRate ${stats.fireRateMs}ms must stay >= 45ms`);
+  assert.ok(stats.reloadMs >= 250, `HMG reload ${stats.reloadMs}ms must stay >= 250ms`);
+
+  // Controlled critical hits (1.45x when rng < 0.10, 1.0x otherwise)
+  const critHit = rollCriticalHit(100, 'operative', () => 0.05);
+  assert.equal(critHit.isCrit, true);
+  assert.equal(critHit.damage, 145);
+  const normalHit = rollCriticalHit(100, 'operative', () => 0.5);
+  assert.equal(normalHit.isCrit, false);
+  assert.equal(normalHit.damage, 100);
+  const nonOp = rollCriticalHit(100, 'soldier', () => 0.0);
+  assert.equal(nonOp.isCrit, false);
+  assert.equal(nonOp.damage, 100);
+
+  // Distinct top-down character visual specs (not just tint!)
+  const styles = new Set(
+    ['default', 'soldier', 'scout', 'operative'].map((id) => getAppearanceRenderSpec({ characters: id }).characterVisual?.style)
+  );
+  assert.equal(styles.size, 4, 'all 4 characters must have distinct visual silhouettes');
+
+  // WeaponSystem ammo pickup multiplier leaves infinite pistol untouched
+  const sm = new SaveManager('ss_p18_ws', new MemoryStorage());
+  sm.addCoins(500);
+  sm.unlockWeapon('shotgun');
+  const ws = new WeaponSystem();
+  ws.init(sm, getEffectiveWeaponMods('default', 0));
+  ws.switchWeapon('shotgun');
+  ws.runtime.shotgun.reserve = 10;
+  ws.addAmmoPercent(0.5, 1.15);
+  assert.ok(ws.runtime.shotgun.reserve > 10 + 24, 'Scavenger +15% ammo pickup boost applies');
+});
+
+test('Phase 18: WaveDirector delivers 4 tiers, W1-W15 sequence, map bosses, Campaign M5 elites & bounded W16+', () => {
+  assert.equal(getTierForWave(1).id, 1);
+  assert.equal(getTierForWave(6).id, 2);
+  assert.equal(getTierForWave(11).id, 3);
+  assert.equal(getTierForWave(16).id, 4);
+  assert.equal(Object.keys(TIERS).length, 4);
+  assert.ok(ENDLESS_MODIFIERS.length >= 5);
+
+  // Map-specific signature boss ordering
+  assert.equal(getBossRotationForMap('city', 'butcher')[0], 'butcher');
+  assert.equal(getBossRotationForMap('forest', 'plague')[0], 'plague');
+  assert.equal(getBossRotationForMap('military', 'juggernaut')[0], 'juggernaut');
+
+  // W1-W15 encounter identities
+  const expectedTypes = [
+    'outbreak', 'toxic_intro', 'tank_intro', 'mini_boss', 'major_boss',
+    'recovery', 'runner_surge', 'toxic_siege', 'mini_boss', 'major_boss',
+    'recovery', 'toxic_tide', 'armored_column', 'horde_assault', 'major_boss'
+  ];
+  for (let w = 1; w <= 15; w++) {
+    const desc = getWaveDescriptor(w, 'city', 'survival', null, null, 'butcher');
+    assert.equal(desc.eventType, expectedTypes[w - 1], `wave ${w} eventType`);
+  }
+
+  // Survival W5 starts with map signature boss
+  const wmForest = new WaveManager();
+  wmForest.start({ mode: 'survival', difficultyMult: 1.18, mapId: 'forest', mapBossId: 'plague' });
+  assert.equal(wmForest._resolveBossId(5), 'plague');
+  assert.equal(wmForest._resolveBossId(10), 'juggernaut');
+  assert.equal(wmForest._resolveBossId(15), 'butcher');
+
+  // Campaign M5 waves 2-4 actually spawn elite zombies
+  const m5 = CAMPAIGN_MISSIONS.find((m) => m.id === 'm5');
+  const m5Desc = getWaveDescriptor(3, 'military', 'campaign', m5);
+  let eliteCount = 0;
+  const sm = new SpawnManager();
+  for (let i = 0; i < 400; i++) {
+    if (pickEventEnemyType(3, 'military', m5Desc, (w, id) => sm.pickZombieType(w, id)) === 'elite') {
+      eliteCount += 1;
+    }
+  }
+  assert.ok(eliteCount > 60, `Campaign M5 must feature elites (got ${eliteCount}/400)`);
+
+  // Endless W16+ modifiers never repeat consecutively & caps hold
+  let prevMod = null;
+  for (let w = 16; w <= 40; w++) {
+    const d = getWaveDescriptor(w, 'city', 'survival', null, prevMod, 'butcher');
+    if (prevMod && d.modifier) {
+      assert.notEqual(d.modifier, prevMod, `wave ${w} modifier must not repeat ${prevMod}`);
+    }
+    prevMod = d.modifier || prevMod;
+  }
+  assert.ok(computeEnemyDamageMult(100) <= 1.85);
+  assert.ok(computeBossSpeedMult(100) <= 1.22);
+  assert.ok(computeRewardMult(100) <= 2.0);
+  assert.ok(computeZombieHpMult(35, 1) > computeZombieHpMult(15, 1));
+  assert.ok(computeBossHpMult(25, 1) > computeBossHpMult(15, 1));
+  assert.ok(wmForest.maxConcurrent <= 34);
+});
+
+test('Phase 18: 7-control MobileControlsConfig preserves legacy v1 saves & keeps abilityBtn clear', () => {
+  assert.ok(CONTROL_IDS.includes('abilityBtn'));
+  assert.equal(CONTROL_IDS.length, 7);
+
+  // Legacy 6-control save preserves all fields and auto-defaults abilityBtn
+  const legacy6 = {
+    version: 1,
+    controls: {
+      moveStick: { x: 0.16, y: 0.76, size: 1.2, opacity: 0.75, sensitivity: 1.3, deadZone: 0.18, maxResponse: 0.9 },
+      aimStick: { x: 0.84, y: 0.76, size: 1.15, opacity: 0.8, sensitivity: 1.25, deadZone: 0.15, fireThreshold: 0.68 },
+      fireIndicator: { x: 0.84, y: 0.55, size: 1.0, opacity: 0.85 },
+      reloadBtn: { x: 0.68, y: 0.65, size: 1.1, opacity: 0.7 },
+      swapBtn: { x: 0.82, y: 0.35, size: 0.95, opacity: 0.8 },
+      scopeBtn: { x: 0.70, y: 0.38, size: 1.0, opacity: 0.85 }
+    }
+  };
+  const migrated = sanitizeMobileControls(legacy6);
+  assert.equal(migrated.controls.scopeBtn.x, 0.70);
+  assert.equal(migrated.controls.moveStick.size, 1.2);
+  assert.equal(migrated.controls.abilityBtn.x, null);
+  assert.equal(migrated.controls.abilityBtn.size, 1.0);
+
+  // Default abilityBtn clear of moveStick & weapon card across target viewports
+  for (const [w, h] of [[800, 360], [844, 390], [915, 412], [360, 800], [390, 844]]) {
+    const res = resolveControlLayout(w, h, { top: 0, right: 0, bottom: 0, left: 0 }, null);
+    const distMove = Math.hypot(res.abilityBtn.x - res.leftOrigin.x, res.abilityBtn.y - res.leftOrigin.y);
+    assert.ok(distMove >= res.abilityBtn.radius + res.leftBaseRadius + 6, `${w}x${h} ability clears moveStick`);
+    assert.equal(rectsIntersect(res.abilityHitBounds, res.weaponCardBlockedBounds), false, `${w}x${h} ability vs weaponCard`);
+    assert.equal(rectsIntersect(res.abilityHitBounds, res.swapHitBounds), false, `${w}x${h} ability vs swap`);
+    assert.equal(rectsIntersect(res.abilityHitBounds, res.reloadHitBounds), false, `${w}x${h} ability vs reload`);
+    assert.equal(rectsIntersect(res.abilityHitBounds, res.scopeHitBounds), false, `${w}x${h} ability vs scope`);
+  }
+});
+
+test('Phase 18: Source wiring checks (Boss enrage/_contactCooldown/spore pool, unified damage, intermission HUD)', () => {
+  const bossSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'src', 'entities', 'Boss.js'), 'utf8');
+  assert.match(bossSrc, /this\._contactCooldown = 0/);
+  assert.match(bossSrc, /enragedTriggered\s*=\s*true/);
+  assert.match(bossSrc, /onSpawnSporePool/);
+
+  const gameSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'src', 'scenes', 'GameScene.js'), 'utf8');
+  assert.match(gameSrc, /MAX_SPORE_POOLS/);
+  assert.match(gameSrc, /_applyPlayerDamage/);
+  assert.match(gameSrc, /consumeAbility/);
+  assert.match(gameSrc, /ACTIVE_ABILITY_KEY/);
+  assert.match(gameSrc, /rollCriticalHit/);
+  assert.equal(ACTIVE_ABILITY_KEY, 'Space');
+
+  const hudSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'src', 'ui', 'HUD.js'), 'utf8');
+  assert.match(hudSrc, /NEXT WAVE IN/);
+  assert.match(hudSrc, /ENRAGED/);
+  assert.match(hudSrc, /abilityContainer/);
+});
+
+test('Phase 18 Release Audit: Blockers fixed, HP scaling capped at 6.0x base, HUD/SW/appearance synced', () => {
+  // Endless HP base caps keep W1-W50 challenging while preventing spongey W100+
+  assert.ok(Math.abs(computeZombieHpMult(15, 1.0) - 2.96) < 0.01);
+  assert.ok(Math.abs(computeBossHpMult(15, 1.0) - 2.44) < 0.01);
+  assert.equal(computeZombieHpMult(100, 1.0), 6.0);
+  assert.equal(computeBossHpMult(100, 1.0), 6.0);
+  assert.ok(Math.abs(computeZombieHpMult(100, 1.38) - 8.28) < 0.01);
+
+  const gameSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'src', 'scenes', 'GameScene.js'), 'utf8');
+  // Blocker 1: bossEscortSpawn must be iterated as a non-empty array
+  assert.match(gameSrc, /Array\.isArray\(waveEvt\.bossEscortSpawn\)\s*&&\s*waveEvt\.bossEscortSpawn\.length\s*>\s*0/);
+  assert.doesNotMatch(gameSrc, /if\s*\(\s*waveEvt\.bossEscortSpawn\s*\)/);
+  // Blocker 2 & Bug 3: correct scaling keys
+  assert.match(gameSrc, /scaling\.zombieHpMult/);
+  assert.match(gameSrc, /scaling\.zombieSpeedMult/);
+  assert.match(gameSrc, /scaling\.enemyDamageMult/);
+  assert.match(gameSrc, /scaling\.enrageEnabled/);
+  assert.doesNotMatch(gameSrc, /scaling\.hpMult/);
+  assert.doesNotMatch(gameSrc, /scaling\.damageMult/);
+  // Enriched desktop HUD ability payload + waveExhausted + tierColorHex
+  assert.match(gameSrc, /passiveSummary:/);
+  assert.match(gameSrc, /waveExhausted:/);
+  assert.match(gameSrc, /tierColorHex:\s*wState\.tierColorHex/);
+  // Mid-session appearance swap refreshes weapon modifiers
+  assert.match(gameSrc, /this\.weaponSys\.setCharacterMods\(/);
+  // Space key repeat guard & preventDefault
+  assert.match(gameSrc, /if\s*\(e\.repeat\)\s*return/);
+  assert.match(gameSrc, /e\.preventDefault\(\)/);
+  // Spore pool loop stops immediately on player death
+  assert.match(gameSrc, /if\s*\(this\.isEnded\)\s*break/);
+
+  const custSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'src', 'scenes', 'SurvivorCustomizationScene.js'), 'utf8');
+  assert.match(custSrc, /gameScene\?\.applyAppearance/);
+
+  const wmSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'src', 'systems', 'WaveManager.js'), 'utf8');
+  assert.match(wmSrc, /tierColorHex:/);
+  assert.match(wmSrc, /this\.activeSummons\s*<\s*escortLimit/);
+
+  const hudSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'src', 'ui', 'HUD.js'), 'utf8');
+  assert.match(hudSrc, /waveNum >= 11/);
+  assert.match(hudSrc, /waveNum >= 6/);
+  assert.match(hudSrc, /'USED'/);
+  assert.match(hudSrc, /stackAbove\s*=\s*availW\s*<\s*620/);
+
+  const joySrc = fs.readFileSync(path.join(PROJECT_ROOT, 'src', 'ui', 'VirtualJoystick.js'), 'utf8');
+  assert.match(joySrc, /st\.waveExhausted/);
+  assert.match(joySrc, /'USED'/);
+
+  const swSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'public', 'sw.js'), 'utf8');
+  assert.match(swSrc, /CACHE_VERSION\s*=\s*['"]shadow-survival-v18/);
+});
+
+console.log(`\nALL ${passed} CORE, PHASE 13, 14, 14.1, 15, 16, 17 & 18 REGRESSION TESTS PASSED.\n`);

@@ -24,6 +24,7 @@ export class Projectile {
     this.lifeMs = 1500;
     this.ageMs = 0;
     this.pierce = 1;
+    this.isCrit = false;
     this.hitSet = new Set();
 
     this.graphics = scene.add.graphics();
@@ -61,6 +62,7 @@ export class Projectile {
     this.lifeMs = opts.lifeMs ?? 2400;
     this.ageMs = 0;
     this.pierce = Math.max(1, opts.pierce ?? 1);
+    this.isCrit = Boolean(opts.isCrit);
     this.hitSet.clear();
 
     this.graphics.setVisible(true);

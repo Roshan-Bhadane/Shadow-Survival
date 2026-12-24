@@ -26,7 +26,7 @@ function roundHalf(val) {
  * Dark-horror responsive multi-touch Twin Virtual Joysticks:
  *  - Bottom-left: MOVE stick with smooth dead-zone rescaling.
  *  - Bottom-right: AIM / FIRE stick (inner zone = aim only, outer crimson ring = aim + fire).
- *  - Compact action buttons: RLD (reload), SWAP (cycle weapon), and SCOPE (1x-4x zoom) clear of the right stick.
+ *  - Compact action buttons: RLD (reload), SWAP (cycle weapon), SCOPE (1x-4x zoom), and ABILITY (active skill).
  * Automatically stays hidden on desktop mouse viewports (>= 760px wide, non-coarse pointer).
  */
 export class VirtualJoystick {
@@ -46,9 +46,21 @@ export class VirtualJoystick {
     this.reloadQueued = false;
     this.switchQueued = false;
     this.scopeQueued = false;
+    this.abilityQueued = false;
     this.zoomLevel = 1;
+    this.abilityState = {
+      shortName: 'SKILL',
+      ready: true,
+      waveExhausted: false,
+      cooldownRatio: 0,
+      activeRatio: 0,
+      cooldownSec: 0,
+      accentColor: 0x74c0fc,
+      accentHex: '#74c0fc'
+    };
+    this._abilityRenderKey = '';
     this._btnPointerIds = new Set();
-    this._btnTimers = { reload: null, swap: null, scope: null };
+    this._btnTimers = { reload: null, swap: null, scope: null, ability: null };
 
     this.vpWidth = scene.scale?.width ?? 1280;
     this.vpHeight = scene.scale?.height ?? 720;
@@ -126,11 +138,12 @@ export class VirtualJoystick {
     this.badgeContainer.add([this.rightBadgeBg, this.rightBadgeTxt]);
     this.root.add(this.badgeContainer);
 
-    // Action buttons (RLD, SWAP & SCOPE)
+    // Action buttons (RLD, SWAP, SCOPE & ABILITY)
     this.reloadBtn = this._makeActionButton('RLD', 'icon_reload', 28, 0x1b2029, COLORS.amber);
     this.swapBtn = this._makeActionButton('SWAP', 'icon_restart', 28, 0x1b2029, COLORS.cyan);
     this.scopeBtn = this._makeScopeButton(28);
-    this.root.add([this.reloadBtn.container, this.swapBtn.container, this.scopeBtn.container]);
+    this.abilityBtn = this._makeAbilityButton(28);
+    this.root.add([this.reloadBtn.container, this.swapBtn.container, this.scopeBtn.container, this.abilityBtn.container]);
 
     this._bindEvents();
     this.resize(this.vpWidth, this.vpHeight);
@@ -244,6 +257,134 @@ export class VirtualJoystick {
       txt.setY(Math.round(r * 0.44));
       txt.setFontSize(`${Math.max(9, Math.round(r * 0.38))}px`);
       txt.setColor(pressed ? '#ffffff' : isZoomed ? COLORS.goldHex : COLORS.boneHex);
+    };
+
+    const btn = { container, gfx, iconObj: null, txt, radius, draw, pos: { x: 0, y: 0 } };
+    draw(false);
+    return btn;
+  }
+
+  _makeAbilityButton(radius = 28) {
+    const container = this.scene.add.container(0, 0);
+    const gfx = this.scene.add.graphics();
+    container.add(gfx);
+
+    const txt = this.scene.add.text(0, Math.round(radius * 0.08), 'SKILL', {
+      fontFamily: FONTS.display,
+      fontSize: '10px',
+      fontStyle: 'bold',
+      color: COLORS.cyanHex,
+      letterSpacing: 0.7
+    }).setOrigin(0.5);
+    container.add(txt);
+
+    const draw = (pressed = false) => {
+      const r = btn.radius;
+      const st = this.abilityState || {};
+      const accent = Number.isFinite(st.accentColor) ? st.accentColor : COLORS.cyan;
+      const accentHex = typeof st.accentHex === 'string' && st.accentHex ? st.accentHex : COLORS.cyanHex;
+      const activeRatio = Math.max(0, Math.min(1, Number(st.activeRatio) || 0));
+      const cooldownRatio = Math.max(0, Math.min(1, Number(st.cooldownRatio) || 0));
+      const cooldownSec = Math.max(0, Number(st.cooldownSec) || 0);
+      const isActive = activeRatio > 0;
+      const isCooling = !isActive && (st.ready === false || cooldownRatio > 0 || cooldownSec > 0);
+      const isReady = !isActive && !isCooling;
+
+      gfx.clear();
+
+      // Subtle glow halo when active or ready
+      if (isActive) {
+        gfx.fillStyle(accent, pressed ? 0.42 : 0.28);
+        gfx.fillCircle(0, 0, r + 6);
+      } else if (isReady) {
+        gfx.fillStyle(accent, pressed ? 0.36 : 0.16);
+        gfx.fillCircle(0, 0, r + 4);
+      }
+
+      // Drop shadow
+      gfx.fillStyle(0x000000, 0.46);
+      gfx.fillCircle(0, 2, r + 2);
+
+      // Base circular body
+      const fillColor = pressed ? accent : isActive ? 0x0c1b29 : isReady ? 0x101824 : 0x0d1015;
+      const fillAlpha = pressed ? 0.92 : isActive ? 0.9 : isReady ? 0.86 : 0.8;
+      gfx.fillStyle(fillColor, fillAlpha);
+      gfx.fillCircle(0, 0, r);
+
+      // Radial cooldown overlay / progress arc
+      const startAngle = -Math.PI / 2;
+      if (isCooling) {
+        if (cooldownRatio > 0.01) {
+          // Subtle dim sector showing remaining cooldown
+          const remEnd = startAngle + Math.PI * 2 * cooldownRatio;
+          gfx.fillStyle(0x000000, 0.44);
+          gfx.beginPath();
+          gfx.moveTo(0, 0);
+          gfx.arc(0, 0, Math.max(2, r - 2), startAngle, remEnd, false);
+          gfx.closePath();
+          gfx.fillPath();
+
+          // Elapsed recharge arc on outer edge
+          const progress = Math.max(0, 1 - cooldownRatio);
+          if (progress > 0.01) {
+            gfx.lineStyle(2.6, accent, 0.82);
+            gfx.beginPath();
+            gfx.arc(0, 0, Math.max(4, r - 2), startAngle, startAngle + Math.PI * 2 * progress, false);
+            gfx.strokePath();
+          }
+        }
+        gfx.lineStyle(1.6, 0x495057, 0.72);
+        gfx.strokeCircle(0, 0, r);
+      } else if (isActive) {
+        // Active bright rim + duration sweep arc
+        gfx.lineStyle(pressed ? 2.8 : 2.4, pressed ? 0xffffff : accent, 0.98);
+        gfx.strokeCircle(0, 0, r);
+        gfx.lineStyle(2.6, COLORS.gold, 0.95);
+        gfx.beginPath();
+        gfx.arc(0, 0, Math.max(4, r - 3.5), startAngle, startAngle + Math.PI * 2 * activeRatio, false);
+        gfx.strokePath();
+      } else {
+        // Ready vibrant accent rim + crisp inner ring
+        gfx.lineStyle(pressed ? 2.6 : 2.1, pressed ? 0xffffff : accent, pressed ? 0.98 : 0.94);
+        gfx.strokeCircle(0, 0, r);
+        gfx.lineStyle(1.1, pressed ? 0xffffff : accent, pressed ? 0.72 : 0.4);
+        gfx.strokeCircle(0, 0, Math.max(4, r - 3.5));
+      }
+
+      // Small tactical diamond pip above text when ready or active
+      if (isReady || isActive) {
+        const py = -Math.round(r * 0.48);
+        const pr = Math.max(2.2, r * 0.1);
+        gfx.fillStyle(pressed ? 0xffffff : isActive ? COLORS.gold : accent, 0.96);
+        gfx.beginPath();
+        gfx.moveTo(0, py - pr);
+        gfx.lineTo(pr, py);
+        gfx.lineTo(0, py + pr);
+        gfx.lineTo(-pr, py);
+        gfx.closePath();
+        gfx.fillPath();
+      }
+
+      // Centered label (cooldown seconds, wave-used, or short ability name)
+      if (isCooling && cooldownSec > 0) {
+        const secStr = `${Math.ceil(cooldownSec)}s`;
+        txt.setText(secStr);
+        txt.setY(0);
+        txt.setFontSize(`${Math.max(11, Math.round(r * 0.44))}px`);
+        txt.setColor('#ced4da');
+      } else if (isCooling && st.waveExhausted) {
+        txt.setText('USED');
+        txt.setY(0);
+        txt.setFontSize(`${Math.max(9, Math.round(r * 0.30))}px`);
+        txt.setColor('#9aa0a6');
+      } else {
+        const label = String(st.shortName || 'SKILL').toUpperCase().slice(0, 6);
+        const sizeRatio = label.length >= 6 ? 0.27 : label.length >= 5 ? 0.31 : 0.35;
+        txt.setText(label);
+        txt.setY(Math.round(r * 0.08));
+        txt.setFontSize(`${Math.max(8, Math.round(r * sizeRatio))}px`);
+        txt.setColor(pressed || isActive ? '#ffffff' : isReady ? accentHex : '#9aa0a6');
+      }
     };
 
     const btn = { container, gfx, iconObj: null, txt, radius, draw, pos: { x: 0, y: 0 } };
@@ -468,7 +609,7 @@ export class VirtualJoystick {
   }
 
   _clearTimers() {
-    for (const key of ['reload', 'swap', 'scope']) {
+    for (const key of ['reload', 'swap', 'scope', 'ability']) {
       if (this._btnTimers[key]) {
         this._btnTimers[key].remove(false);
         this._btnTimers[key] = null;
@@ -507,6 +648,14 @@ export class VirtualJoystick {
         this._btnPointerIds.add(pointer.id);
         this.scopeQueued = true;
         this._flashActionButton('scope', this.scopeBtn);
+        return;
+      }
+      if (this._hitBtn(this.abilityBtn, px, py, BUTTON_HIT_SLOP)) {
+        this._btnPointerIds.add(pointer.id);
+        if (this.abilityState.ready !== false) {
+          this.abilityQueued = true;
+          this._flashActionButton('ability', this.abilityBtn);
+        }
         return;
       }
 
@@ -599,9 +748,10 @@ export class VirtualJoystick {
     this.reloadQueued = false;
     this.switchQueued = false;
     this.scopeQueued = false;
+    this.abilityQueued = false;
     this.controller.resetAll();
     if (!this._destroyed) {
-      for (const btn of [this.reloadBtn, this.swapBtn, this.scopeBtn]) {
+      for (const btn of [this.reloadBtn, this.swapBtn, this.scopeBtn, this.abilityBtn]) {
         if (btn?.draw && btn?.container?.scene) {
           btn.draw(false);
           btn.container.setScale(1);
@@ -686,10 +836,11 @@ export class VirtualJoystick {
     this.badgeContainer.setScale(controls.fireIndicator.size);
     this.badgeContainer.setAlpha(controls.fireIndicator.opacity);
 
-    // Shared / customized RLD, SWAP & SCOPE geometry (opacity affects visuals only, never hit area)
+    // Shared / customized RLD, SWAP, SCOPE & ABILITY geometry (opacity affects visuals only, never hit area)
     this._updateButtonVisual(this.reloadBtn, controls.reloadBtn.radius);
     this._updateButtonVisual(this.swapBtn, controls.swapBtn.radius);
     this._updateButtonVisual(this.scopeBtn, controls.scopeBtn.radius);
+    this._updateButtonVisual(this.abilityBtn, controls.abilityBtn.radius);
 
     this.reloadBtn.pos = { x: controls.reloadBtn.x, y: controls.reloadBtn.y };
     this.reloadBtn.container.setPosition(controls.reloadBtn.x, controls.reloadBtn.y);
@@ -703,6 +854,10 @@ export class VirtualJoystick {
     this.scopeBtn.container.setPosition(controls.scopeBtn.x, controls.scopeBtn.y);
     this.scopeBtn.container.setAlpha(controls.scopeBtn.opacity);
 
+    this.abilityBtn.pos = { x: controls.abilityBtn.x, y: controls.abilityBtn.y };
+    this.abilityBtn.container.setPosition(controls.abilityBtn.x, controls.abilityBtn.y);
+    this.abilityBtn.container.setAlpha(controls.abilityBtn.opacity);
+
     this.setVisible(shouldShow);
     this._drawLeftStick(true);
     this._drawRightStick(true);
@@ -714,6 +869,7 @@ export class VirtualJoystick {
     if (this._hitBtn(this.reloadBtn, x, y, BUTTON_HIT_SLOP)) return true;
     if (this._hitBtn(this.swapBtn, x, y, BUTTON_HIT_SLOP)) return true;
     if (this._hitBtn(this.scopeBtn, x, y, BUTTON_HIT_SLOP)) return true;
+    if (this._hitBtn(this.abilityBtn, x, y, BUTTON_HIT_SLOP)) return true;
 
     const dl = Math.hypot(x - this.controller.leftOrigin.x, y - this.controller.leftOrigin.y);
     if (dl <= this.leftBaseRadius + 18) return true;
@@ -773,6 +929,52 @@ export class VirtualJoystick {
   consumeScopeToggle() {
     if (this.scopeQueued) {
       this.scopeQueued = false;
+      return true;
+    }
+    return false;
+  }
+
+  setAbilityState(state = {}) {
+    if (!state || typeof state !== 'object') return;
+    const prev = this.abilityState;
+    const rawName = state.shortName !== undefined ? state.shortName : prev.shortName;
+    const shortName = typeof rawName === 'string' && rawName.trim()
+      ? rawName.trim().toUpperCase().slice(0, 8)
+      : 'SKILL';
+    const ready = state.ready !== undefined ? Boolean(state.ready) : prev.ready;
+    const waveExhausted = state.waveExhausted !== undefined ? Boolean(state.waveExhausted) : Boolean(prev.waveExhausted);
+    const rawCdRatio = state.cooldownRatio !== undefined ? Number(state.cooldownRatio) : prev.cooldownRatio;
+    const cooldownRatio = Number.isFinite(rawCdRatio) ? Math.max(0, Math.min(1, rawCdRatio)) : 0;
+    const rawActRatio = state.activeRatio !== undefined ? Number(state.activeRatio) : prev.activeRatio;
+    const activeRatio = Number.isFinite(rawActRatio) ? Math.max(0, Math.min(1, rawActRatio)) : 0;
+    const rawCdSec = state.cooldownSec !== undefined ? Number(state.cooldownSec) : prev.cooldownSec;
+    const cooldownSec = Number.isFinite(rawCdSec) ? Math.max(0, rawCdSec) : 0;
+    const accentColor = Number.isFinite(state.accentColor) ? state.accentColor : prev.accentColor;
+    const accentHex = typeof state.accentHex === 'string' && state.accentHex ? state.accentHex : prev.accentHex;
+
+    const key = `${shortName}|${ready ? 1 : 0}|${waveExhausted ? 1 : 0}|${Math.round(cooldownRatio * 60)}|${Math.round(activeRatio * 60)}|${Math.ceil(cooldownSec)}|${accentColor}|${accentHex}`;
+    if (key === this._abilityRenderKey) return;
+    this._abilityRenderKey = key;
+
+    this.abilityState = {
+      shortName,
+      ready,
+      waveExhausted,
+      cooldownRatio,
+      activeRatio,
+      cooldownSec,
+      accentColor,
+      accentHex
+    };
+
+    if (!this._destroyed && this.abilityBtn?.draw && this.abilityBtn?.container?.scene) {
+      this.abilityBtn.draw(false);
+    }
+  }
+
+  consumeAbility() {
+    if (this.abilityQueued) {
+      this.abilityQueued = false;
       return true;
     }
     return false;

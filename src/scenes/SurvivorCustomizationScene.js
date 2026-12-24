@@ -7,6 +7,7 @@ import {
   isAchievementUnlockMet
 } from '../systems/CosmeticCatalog.js';
 import { CosmeticSaveManager } from '../systems/CosmeticSaveManager.js';
+import { getCharacterAbility } from '../systems/CharacterAbilities.js';
 import { createCosmeticLayers, getAppearanceRenderSpec } from '../systems/SurvivorAppearanceSystem.js';
 import { registerEntityAnimations } from '../entities/Player.js';
 import {
@@ -163,25 +164,32 @@ export class SurvivorCustomizationScene extends Phaser.Scene {
 
   _getUnlockText(item, state, achievements) {
     if (!item) return '';
-    if (state === 'equipped') return 'CURRENTLY EQUIPPED — COSMETIC ONLY';
-    if (state === 'owned') return 'OWNED — COSMETIC ONLY (ZERO STAT CHANGES)';
-
-    const unlockType = item.unlock?.type;
-    if (unlockType === 'default') return 'DEFAULT LOADOUT — COSMETIC ONLY';
+    const isChar = item.category === 'characters';
+    if (isChar) {
+      const ab = getCharacterAbility(item.id);
+      const abHint = `${ab.className} • ${ab.active.shortName} (${Math.round(ab.active.cooldownMs / 1000)}s)`;
+      if (state === 'equipped') return `EQUIPPED — ${abHint}`;
+      if (state === 'owned') return `OWNED — ${abHint}`;
+      if (item.unlock?.type === 'default') return `DEFAULT — ${abHint}`;
+    } else {
+      if (state === 'equipped') return 'CURRENTLY EQUIPPED — COSMETIC ONLY';
+      if (state === 'owned') return 'OWNED — COSMETIC ONLY (ZERO STAT CHANGES)';
+      if (item.unlock?.type === 'default') return 'DEFAULT LOADOUT — COSMETIC ONLY';
+    }
 
     const costStr = `${formatNumber(item.cost)} C`;
-    if (unlockType === 'achievement_or_coins') {
+    if (item.unlock?.type === 'achievement_or_coins') {
       const achTitle = this._getAchievementTitle(item.unlock.achievementId);
       if (isAchievementUnlockMet(item, achievements)) {
         return `AWARD EARNED: ${achTitle}`;
       }
       return `UNLOCKS WITH: ${achTitle} OR ${costStr}`;
     }
-    if (unlockType === 'achievement') {
+    if (item.unlock?.type === 'achievement') {
       const achTitle = this._getAchievementTitle(item.unlock.achievementId);
       return `UNLOCKS WITH: ${achTitle}`;
     }
-    return `UNLOCKS FOR: ${costStr} — COSMETIC ONLY`;
+    return isChar ? `UNLOCKS FOR: ${costStr}` : `UNLOCKS FOR: ${costStr} — COSMETIC ONLY`;
   }
 
   _playCoinSfx() {
@@ -201,7 +209,9 @@ export class SurvivorCustomizationScene extends Phaser.Scene {
     try {
       const gameScene = this.scene.get('GameScene');
       const appearance = this.cosmeticManager.getEquippedAppearance();
-      if (gameScene?.player && typeof gameScene.player.setAppearance === 'function') {
+      if (typeof gameScene?.applyAppearance === 'function') {
+        gameScene.applyAppearance(appearance);
+      } else if (gameScene?.player && typeof gameScene.player.setAppearance === 'function') {
         gameScene.player.setAppearance(appearance);
       }
     } catch {
@@ -303,7 +313,7 @@ export class SurvivorCustomizationScene extends Phaser.Scene {
 
       const tabH = bodyH < 305 ? 32 : 36;
       const tabGap = 6;
-      const actionH = bodyH < 305 ? 64 : 70;
+      const actionH = bodyH < 305 ? 68 : 74;
       const rowGap = bodyH < 305 ? 6 : 8;
 
       const tabsRect = { x: rightX, y: bodyY, w: rightW, h: tabH };
@@ -799,15 +809,22 @@ export class SurvivorCustomizationScene extends Phaser.Scene {
     ).setOrigin(0.5);
     this.content.add(capTitle);
 
+    const capSubStr = this.activeCategory === 'characters'
+      ? (() => {
+        const ab = getCharacterAbility(this.previewSelection?.characters || 'default');
+        return `CLASS: ${ab.className}  •  [SPACE] ${ab.active.name}`;
+      })()
+      : 'TOP-DOWN GAMEPLAY PREVIEW — COSMETIC ONLY';
+
     const capSub = this.add.text(
       cx,
       capY + (mode === 'desktop' ? 10 : 8),
-      'TOP-DOWN GAMEPLAY PREVIEW — COSMETIC ONLY',
+      capSubStr,
       {
         fontFamily: FONTS.body,
         fontSize: mode === 'short-landscape' ? '8px' : compact ? '9px' : '10px',
         fontStyle: 'bold',
-        color: COLORS.mutedHex
+        color: this.activeCategory === 'characters' ? COLORS.amberHex : COLORS.mutedHex
       }
     ).setOrigin(0.5);
     if (capSub.width > panelRect.w - 18) {
@@ -1121,19 +1138,26 @@ export class SurvivorCustomizationScene extends Phaser.Scene {
       : actionRect.y + actionRect.h - (mode === 'short-landscape' ? 13 : 17);
     const maxDescH = Math.max(14, reqY - 10 - descY);
 
+    const descBody = item.category === 'characters'
+      ? (() => {
+        const ab = getCharacterAbility(item.id);
+        return `P: ${ab.passive.name} (${ab.passive.summary})\nA [${Math.round(ab.active.cooldownMs / 1000)}s]: ${ab.active.name} — ${ab.active.summary}`;
+      })()
+      : (item.description || 'Cosmetic visual gear only.');
+
     const descText = this.add.text(
       infoX,
       descY,
-      item.description || 'Cosmetic visual gear only.',
+      descBody,
       {
         fontFamily: FONTS.body,
-        fontSize: mode === 'short-landscape' ? '10px' : compact ? '11px' : '12px',
+        fontSize: mode === 'short-landscape' ? '9px' : compact ? '10px' : '11px',
         color: '#ced4da',
         wordWrap: { width: textMaxW, useAdvancedWrap: true }
       }
     ).setOrigin(0, 0);
     if (descText.height > maxDescH) {
-      descText.setScale(Math.max(0.78, maxDescH / descText.height));
+      descText.setScale(Math.max(0.66, maxDescH / descText.height));
     }
     this.content.add(descText);
 

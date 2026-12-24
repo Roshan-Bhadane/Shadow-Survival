@@ -58,7 +58,17 @@ export class HUD {
     this._lastModeKey = '';
     this._lastHpBarKey = '';
     this._lastHpText = '';
+    this._lastTierText = '';
+    this._lastTierColor = '';
+    this._lastWaveTitle = '';
+    this._lastWaveSubText = '';
+    this._lastWaveSubColor = '';
     this._lastBossBarKey = '';
+    this._lastBossPanelKey = '';
+    this._lastAbilityBgKey = '';
+    this._lastAbilityBarKey = '';
+    this._lastAbilityTextKey = '';
+    this._abilityBounds = null;
     this._buffStackDown = false;
     this._buffCompact = false;
     this._buffStep = 34;
@@ -82,6 +92,7 @@ export class HUD {
     this._buildRotateTip();
     this._buildTopRight();
     this._buildBottomLeft();
+    this._buildAbilityBadge();
     this._buildBottomRight();
     this._buildBanner();
 
@@ -152,20 +163,27 @@ export class HUD {
     this.waveBg = this.scene.add.graphics();
     this.tcContainer.add(this.waveBg);
 
-    this.waveTitleText = this.scene.add.text(0, -8, 'WAVE 01', {
+    this.tierText = this.scene.add.text(0, -18, 'TIER I — OUTBREAK', {
+      fontFamily: FONTS.display,
+      fontSize: '9px',
+      fontStyle: 'bold',
+      color: '#adb5bd',
+      letterSpacing: 1
+    }).setOrigin(0.5);
+    this.waveTitleText = this.scene.add.text(0, -2, 'WAVE 01', {
       fontFamily: FONTS.display,
       fontSize: '17px',
       fontStyle: 'bold',
       color: COLORS.amberHex,
       letterSpacing: 1.5
     }).setOrigin(0.5);
-    this.waveSubText = this.scene.add.text(0, 11, '0 LEFT', {
+    this.waveSubText = this.scene.add.text(0, 15, '0 LEFT', {
       fontFamily: FONTS.body,
-      fontSize: '11px',
+      fontSize: '10px',
       fontStyle: 'bold',
       color: '#ced4da'
     }).setOrigin(0.5);
-    this.tcContainer.add([this.waveTitleText, this.waveSubText]);
+    this.tcContainer.add([this.tierText, this.waveTitleText, this.waveSubText]);
 
     // Boss HP bar directly beneath wave indicator
     this.bossContainer = this.scene.add.container(0, 56);
@@ -350,6 +368,72 @@ export class HUD {
     this.root.add(this.blContainer);
   }
 
+  _buildAbilityBadge() {
+    this.abilityContainer = this.scene.add.container(0, 0);
+    this.abilityBg = this.scene.add.graphics();
+    this.abilityBarGfx = this.scene.add.graphics();
+    this.abilityKeyBg = this.scene.add.graphics();
+    this.abilityContainer.add([this.abilityBg, this.abilityBarGfx, this.abilityKeyBg]);
+
+    this.abilityKeyText = this.scene.add.text(30, 16, 'SPACE', {
+      fontFamily: FONTS.display,
+      fontSize: '9px',
+      fontStyle: 'bold',
+      color: COLORS.cyanHex,
+      letterSpacing: 0.7
+    }).setOrigin(0.5);
+
+    this.abilityClassText = this.scene.add.text(56, 16, '', {
+      fontFamily: FONTS.display,
+      fontSize: '9px',
+      fontStyle: 'bold',
+      color: '#9aa0a6',
+      letterSpacing: 0.9
+    }).setOrigin(0, 0.5);
+
+    this.abilityNameText = this.scene.add.text(10, 32, 'SKILL', {
+      fontFamily: FONTS.display,
+      fontSize: '13px',
+      fontStyle: 'bold',
+      color: COLORS.cyanHex,
+      letterSpacing: 0.8
+    }).setOrigin(0, 0.5);
+
+    this.abilityStatusText = this.scene.add.text(206, 32, 'READY', {
+      fontFamily: FONTS.display,
+      fontSize: '12px',
+      fontStyle: 'bold',
+      color: COLORS.cyanHex,
+      letterSpacing: 0.8
+    }).setOrigin(1, 0.5);
+
+    this.abilityPassiveText = this.scene.add.text(10, 45, '', {
+      fontFamily: FONTS.body,
+      fontSize: '9px',
+      fontStyle: 'bold',
+      color: '#868e96'
+    }).setOrigin(0, 0.5);
+
+    this.abilityContainer.add([
+      this.abilityKeyText,
+      this.abilityClassText,
+      this.abilityNameText,
+      this.abilityStatusText,
+      this.abilityPassiveText
+    ]);
+    this.abilityContainer.setVisible(false);
+
+    this.abilityHit = this.scene.add.zone(108, 31, 216, 62).setScrollFactor(0).setInteractive({ useHandCursor: true });
+    this.abilityHit.on('pointerup', () => {
+      if (typeof this.callbacks.onUseAbility === 'function') {
+        this.callbacks.onUseAbility();
+      }
+    });
+    this.abilityContainer.add(this.abilityHit);
+
+    this.root.add(this.abilityContainer);
+  }
+
   _buildBottomRight() {
     this.brContainer = this.scene.add.container(0, 0);
     this.buffNodes = {};
@@ -523,6 +607,10 @@ export class HUD {
     this._lastModeKey = '';
     this._lastHpBarKey = '';
     this._lastBossBarKey = '';
+    this._lastBossPanelKey = '';
+    this._lastAbilityBgKey = '';
+    this._lastAbilityBarKey = '';
+    this._lastAbilityTextKey = '';
     for (const node of Object.values(this.buffNodes)) {
       node.lastBgKey = '';
       node.lastBarKey = '';
@@ -571,19 +659,22 @@ export class HUD {
     this.killsText.setPosition(kX + (this.killsIcon ? 24 : 10), pillY + pillH / 2);
     this.killsText.setFontSize(this.compact ? '12px' : '13px');
 
-    // ── Top-Center: Wave Indicator + Boss HP Bar ──
-    const waveW = isTouchLandscape ? 128 : (isTouchPortrait ? 128 : 154);
-    const waveH = isTouchLandscape ? 38 : (isTouchPortrait ? 40 : 48);
+    // ── Top-Center: Wave Indicator + Tier + Boss HP Bar ──
+    const waveW = isTouchLandscape ? 152 : (isTouchPortrait ? 158 : 186);
+    const waveH = isTouchLandscape ? 46 : (isTouchPortrait ? 48 : 58);
+    this.waveW = waveW;
     const tcX = Math.round(width / 2);
     const tcY = isTouchPortrait
       ? tlY + tlH + 8 + Math.round(waveH / 2)
       : safeTop + padY + Math.round(waveH / 2);
     this.tcContainer.setPosition(tcX, tcY);
     drawPanel(this.waveBg, -waveW / 2, -waveH / 2, waveW, waveH, COLORS.amber, 8, 0x111419, 0.88, 0.72, 1.5);
-    this.waveTitleText.setFontSize(isTouchLandscape ? '14px' : (isTouchPortrait ? '15px' : '18px'));
-    this.waveTitleText.setY(isTouchLandscape ? -6 : (isTouchPortrait ? -7 : -8));
-    this.waveSubText.setFontSize(isTouchLandscape ? '10px' : '11px');
-    this.waveSubText.setY(isTouchLandscape ? 9 : (isTouchPortrait ? 10 : 11));
+    this.tierText.setFontSize(isTouchLandscape ? '8px' : (isTouchPortrait ? '8px' : '9px'));
+    this.tierText.setY(isTouchLandscape ? -15 : (isTouchPortrait ? -16 : -19));
+    this.waveTitleText.setFontSize(isTouchLandscape ? '13px' : (isTouchPortrait ? '14px' : '17px'));
+    this.waveTitleText.setY(isTouchLandscape ? -2 : (isTouchPortrait ? -2 : -3));
+    this.waveSubText.setFontSize(isTouchLandscape ? '9px' : '10px');
+    this.waveSubText.setY(isTouchLandscape ? 13 : (isTouchPortrait ? 14 : 16));
 
     // Boss HP bar directly beneath wave indicator
     this.bossBarW = isTouchLandscape
@@ -593,6 +684,7 @@ export class HUD {
         : Math.min(availW - 36, 380);
     const bossPanelH = isTouchLandscape ? 38 : (isTouchPortrait ? 42 : 46);
     const bossOffsetY = Math.round(waveH / 2 + (isTouchLandscape ? 24 : 28));
+    this.bossPanelH = bossPanelH;
     this.bossContainer.setPosition(0, bossOffsetY);
     drawPanel(
       this.bossBg,
@@ -728,6 +820,32 @@ export class HUD {
       bottom: effectiveBlY + cardH + 4
     };
 
+    // ── Desktop Active Ability Badge (hidden on compact touch viewports where VirtualJoystick.abilityBtn shows) ──
+    const abW = 216;
+    const abH = cardH;
+    this.abilityCardW = abW;
+    this.abilityCardH = abH;
+    if (isTouch) {
+      this.abilityContainer.setVisible(false);
+      this._abilityBounds = null;
+    } else {
+      const stackAbove = availW < 620;
+      const abX = stackAbove ? blX : blX + cardW + 12;
+      const abY = stackAbove
+        ? (slotsVisible ? effectiveBlY - 38 : effectiveBlY) - abH - 8
+        : effectiveBlY;
+      this.abilityContainer.setPosition(abX, abY);
+      this.abilityHit.setPosition(abW / 2, abH / 2);
+      this.abilityHit.setSize(abW, abH);
+      this.abilityContainer.setVisible(Boolean(this.lastState.ability));
+      this._abilityBounds = {
+        left: abX - 4,
+        right: abX + abW + 4,
+        top: abY - 4,
+        bottom: abY + abH + 4
+      };
+    }
+
     // ── Active Buffs (`brContainer`) ──
     if (isTouchLandscape) {
       // Stacked neatly on upper-left below HP panel (never overlaps right aim stick!)
@@ -820,40 +938,152 @@ export class HUD {
     this.coinsText.setText(formatNumber(s.coins ?? 0));
     this.killsText.setText(formatNumber(s.kills ?? 0));
 
-    // Wave info
+    // Wave info, tier & intermission / event display
     const waveNum = Math.max(1, s.wave ?? 1);
     const remaining = s.enemiesRemaining ?? s.zombiesRemaining ?? 0;
-    this.waveTitleText.setText(s.waveLabel ? String(s.waveLabel).toUpperCase() : `WAVE ${String(waveNum).padStart(2, '0')}`);
-    this.waveSubText.setText(remaining > 0 ? `${remaining} INFECTED LEFT` : 'WAVE CLEAR');
-    this.waveSubText.setColor(remaining > 0 ? '#ced4da' : COLORS.greenHex);
+
+    // Tier line (uses explicit payload or derives tier from wave number)
+    let tierStr = '';
+    let tierCol = '#adb5bd';
+    const explicitTier = s.tierLabel || s.tier?.label || s.waveTier?.label;
+    if (explicitTier) {
+      tierStr = String(explicitTier).toUpperCase();
+      tierCol = s.tierColorHex || s.tier?.colorHex || s.waveTier?.colorHex || '#ffb347';
+    } else if (waveNum >= 16) {
+      tierStr = 'TIER IV — ENDLESS OVERRUN';
+      tierCol = COLORS.dangerHex;
+    } else if (waveNum >= 11) {
+      tierStr = 'TIER III — CONTAINMENT';
+      tierCol = '#ff8a4c';
+    } else if (waveNum >= 6) {
+      tierStr = 'TIER II — ESCALATION';
+      tierCol = COLORS.amberHex;
+    } else {
+      tierStr = 'TIER I — OUTBREAK';
+      tierCol = '#adb5bd';
+    }
+    const modRaw = typeof s.waveModifier === 'string'
+      ? s.waveModifier
+      : (s.waveModifier?.label || s.modifierLabel || s.modifier || '');
+    if (modRaw && !tierStr.includes(String(modRaw).toUpperCase())) {
+      tierStr = `${tierStr} · ${String(modRaw).toUpperCase()}`;
+    }
+    if (tierStr !== this._lastTierText) {
+      this._lastTierText = tierStr;
+      this.tierText.setText(tierStr);
+    }
+    const maxTierW = (this.waveW || 186) - 14;
+    this.tierText.setScale(1);
+    if (this.tierText.width > maxTierW) {
+      this.tierText.setScale(Math.max(0.62, maxTierW / this.tierText.width));
+    }
+    if (tierCol !== this._lastTierColor) {
+      this._lastTierColor = tierCol;
+      this.tierText.setColor(tierCol);
+    }
+
+    const nextWaveTitle = s.waveLabel ? String(s.waveLabel).toUpperCase() : `WAVE ${String(waveNum).padStart(2, '0')}`;
+    if (nextWaveTitle !== this._lastWaveTitle) {
+      this._lastWaveTitle = nextWaveTitle;
+      this.waveTitleText.setText(nextWaveTitle);
+    }
+
+    const intermissionSec = Number(s.intermissionSec || 0);
+    const rawEvent = s.waveEventLabel || s.eventLabel || (typeof s.waveEvent === 'string' ? s.waveEvent : s.waveEvent?.label) || '';
+    let nextSubText = '';
+    let nextSubColor = '#ced4da';
+    if (intermissionSec > 0) {
+      nextSubText = `NEXT WAVE IN ${Math.ceil(intermissionSec)}...`;
+      nextSubColor = COLORS.goldHex;
+    } else if (rawEvent) {
+      const evUpper = String(rawEvent).toUpperCase();
+      nextSubText = remaining > 0 ? `${evUpper} · ${remaining}` : evUpper;
+      if (s.waveEventColorHex || s.waveEvent?.colorHex) {
+        nextSubColor = s.waveEventColorHex || s.waveEvent.colorHex;
+      } else if (evUpper.includes('RECOVERY')) {
+        nextSubColor = COLORS.greenHex;
+      } else if (evUpper.includes('TOXIC')) {
+        nextSubColor = COLORS.toxicHex;
+      } else if (evUpper.includes('ENRAGE')) {
+        nextSubColor = COLORS.dangerHex;
+      } else {
+        nextSubColor = COLORS.amberHex;
+      }
+    } else {
+      nextSubText = remaining > 0 ? `${remaining} LEFT` : 'WAVE CLEAR';
+      nextSubColor = remaining > 0 ? '#ced4da' : COLORS.greenHex;
+    }
+    if (nextSubText !== this._lastWaveSubText) {
+      this._lastWaveSubText = nextSubText;
+      this.waveSubText.setText(nextSubText);
+    }
+    if (nextSubColor !== this._lastWaveSubColor) {
+      this._lastWaveSubColor = nextSubColor;
+      this.waveSubText.setColor(nextSubColor);
+    }
 
     // Boss HP bar
     const boss = s.boss;
     if (boss && boss.hp > 0) {
       this.bossContainer.setVisible(true);
       const bRatio = Phaser.Math.Clamp(boss.hp / Math.max(1, boss.maxHp || 1), 0, 1);
+      const isEnraged = Boolean(boss.enraged);
       const bColorHex = boss.colorHex || '#ff5252';
       const bColor = Phaser.Display.Color.HexStringToColor(bColorHex).color || COLORS.danger;
+      const baseBossName = String(boss.name || 'BOSS').toUpperCase();
+      const displayBossName = isEnraged && !baseBossName.includes('[ENRAGED]')
+        ? `${baseBossName} [ENRAGED]`
+        : baseBossName;
 
-      this.bossNameText.setText(String(boss.name || 'BOSS').toUpperCase());
-      this.bossNameText.setColor(bColorHex);
+      this.bossNameText.setText(displayBossName);
+      this.bossNameText.setColor(isEnraged ? COLORS.goldHex : bColorHex);
       if (this.bossIcon) {
         this.bossIcon.setPosition(-this.bossNameText.width / 2 - 14, -11);
-        this.bossIcon.setTint(bColor);
+        this.bossIcon.setTint(isEnraged ? COLORS.gold : bColor);
       }
 
       const barW = this.bossBarW || 320;
       const barH = this.layoutMode === 'touch-landscape' ? 12 : 14;
       const barY = this.layoutMode === 'touch-landscape' ? 2 : 1;
-      const bossBarKey = `${Math.round(bRatio * 300)}:${bColor}:${barW}:${barH}`;
+      const panelH = this.bossPanelH || 46;
+
+      // Pulse boss panel border brighter crimson/gold when enraged (dirty-checked!)
+      const pulsePhase = isEnraged && !this.reducedEffects
+        ? Math.round((Math.sin(this.scene.time.now * 0.012) * 0.5 + 0.5) * 6)
+        : 0;
+      const panelKey = `${isEnraged ? 1 : 0}:${pulsePhase}:${barW}:${panelH}`;
+      if (panelKey !== this._lastBossPanelKey) {
+        this._lastBossPanelKey = panelKey;
+        const borderCol = isEnraged
+          ? (pulsePhase >= 3 ? COLORS.gold : 0xff4d4d)
+          : COLORS.danger;
+        const borderAlpha = isEnraged
+          ? (this.reducedEffects ? 0.96 : 0.8 + (pulsePhase / 6) * 0.2)
+          : 0.88;
+        drawPanel(
+          this.bossBg,
+          -barW / 2 - 10,
+          -Math.round(panelH / 2),
+          barW + 20,
+          panelH,
+          borderCol,
+          8,
+          isEnraged ? 0x1e0c0d : 0x140b0e,
+          0.94,
+          borderAlpha,
+          isEnraged ? 2.4 : 1.8
+        );
+      }
+
+      const bossBarKey = `${Math.round(bRatio * 300)}:${bColor}:${isEnraged ? 1 : 0}:${barW}:${barH}`;
       if (bossBarKey !== this._lastBossBarKey) {
         this._lastBossBarKey = bossBarKey;
         this.bossBarGfx.clear();
         this.bossBarGfx.fillStyle(0x090a0d, 0.96);
         this.bossBarGfx.fillRoundedRect(-barW / 2, barY, barW, barH, 4);
-        this.bossBarGfx.fillStyle(bColor, 0.95);
+        this.bossBarGfx.fillStyle(isEnraged ? 0xff4d4d : bColor, 0.96);
         this.bossBarGfx.fillRoundedRect(-barW / 2 + 2, barY + 2, Math.max(4, (barW - 4) * bRatio), barH - 4, 3);
-        this.bossBarGfx.lineStyle(1, bColor, 0.75);
+        this.bossBarGfx.lineStyle(isEnraged ? 1.4 : 1, isEnraged ? COLORS.gold : bColor, isEnraged ? 0.92 : 0.75);
         this.bossBarGfx.strokeRoundedRect(-barW / 2, barY, barW, barH, 4);
       }
 
@@ -942,6 +1172,80 @@ export class HUD {
         slot.bg.strokeRoundedRect(-18, -13, 36, 26, 5);
         slot.numTxt.setColor(isActive ? '#fff4e0' : isUnlocked ? COLORS.boneHex : '#5c6370');
       }
+    }
+
+    // Desktop active ability badge (dirty-checked, hidden on compact touch viewports)
+    if (!this.compact && s.ability && typeof s.ability === 'object') {
+      this.abilityContainer.setVisible(true);
+      const ab = s.ability;
+      const abW = this.abilityCardW || 216;
+      const abH = this.abilityCardH || 62;
+      const accentColor = Number.isFinite(ab.accentColor) ? ab.accentColor : COLORS.cyan;
+      const accentHex = typeof ab.accentHex === 'string' && ab.accentHex ? ab.accentHex : COLORS.cyanHex;
+      const activeRatio = Math.max(0, Math.min(1, Number(ab.activeRatio) || 0));
+      const cooldownRatio = Math.max(0, Math.min(1, Number(ab.cooldownRatio) || 0));
+      const cooldownSec = Math.max(0, Number(ab.cooldownSec) || 0);
+      const activeSec = Math.max(0, Number(ab.activeSec) || 0);
+      const isActive = activeRatio > 0;
+      const isCooling = !isActive && (ab.ready === false || cooldownRatio > 0 || cooldownSec > 0);
+      const stateTag = isActive ? 'act' : isCooling ? 'cd' : 'rdy';
+
+      const bgKey = `${stateTag}:${accentColor}:${abW}:${abH}`;
+      if (bgKey !== this._lastAbilityBgKey) {
+        this._lastAbilityBgKey = bgKey;
+        const borderCol = isActive ? COLORS.gold : isCooling ? 0x495057 : accentColor;
+        const fillCol = isActive ? 0x16202c : isCooling ? 0x101318 : 0x111419;
+        drawPanel(this.abilityBg, 0, 0, abW, abH, borderCol, 8, fillCol, 0.92, isCooling ? 0.65 : 0.92, isActive ? 2 : 1.5);
+        this.abilityKeyBg.clear();
+        this.abilityKeyBg.fillStyle(isCooling ? 0x1b1f27 : 0x182534, 0.95);
+        this.abilityKeyBg.fillRoundedRect(10, 8, 40, 15, 4);
+        this.abilityKeyBg.lineStyle(1, isActive ? COLORS.gold : isCooling ? 0x5c6370 : accentColor, isCooling ? 0.6 : 0.85);
+        this.abilityKeyBg.strokeRoundedRect(10, 8, 40, 15, 4);
+      }
+
+      const barPct = isActive ? activeRatio : isCooling ? Math.max(0, 1 - cooldownRatio) : 1;
+      const barKey = `${stateTag}:${accentColor}:${Math.round(barPct * 120)}:${abW}`;
+      if (barKey !== this._lastAbilityBarKey) {
+        this._lastAbilityBarKey = barKey;
+        const bw = abW - 20;
+        const by = abH - 8;
+        this.abilityBarGfx.clear();
+        this.abilityBarGfx.fillStyle(0x090b0f, 0.95);
+        this.abilityBarGfx.fillRoundedRect(10, by, bw, 4, 2);
+        if (barPct > 0.01) {
+          this.abilityBarGfx.fillStyle(isActive ? COLORS.gold : accentColor, isCooling ? 0.72 : 0.95);
+          this.abilityBarGfx.fillRoundedRect(10, by, Math.max(4, bw * barPct), 4, 2);
+        }
+      }
+
+      const keyStr = String(ab.keyLabel || 'SPACE').toUpperCase().slice(0, 6);
+      const classStr = String(ab.archetypeName || ab.className || '').toUpperCase().slice(0, 18);
+      const abName = String(ab.name || ab.label || ab.abilityName || ab.shortName || 'SKILL').toUpperCase().slice(0, 18);
+      const passiveRaw = String(ab.passiveSummary || ab.passiveLabel || ab.passive || '').trim();
+      const passiveStr = passiveRaw.length > 30 ? `${passiveRaw.slice(0, 29)}…` : passiveRaw;
+      const waveExhausted = Boolean(ab.waveExhausted);
+      const statusStr = isActive
+        ? (activeSec > 0 ? `ON ${Math.ceil(activeSec)}s` : 'ACTIVE')
+        : isCooling
+          ? (cooldownSec > 0 ? `${Math.ceil(cooldownSec)}s` : (waveExhausted ? 'USED' : 'WAIT'))
+          : 'READY';
+
+      const txtKey = `${keyStr}|${classStr}|${abName}|${passiveStr}|${statusStr}|${stateTag}|${accentHex}`;
+      if (txtKey !== this._lastAbilityTextKey) {
+        this._lastAbilityTextKey = txtKey;
+        this.abilityKeyText.setText(keyStr).setColor(isActive ? COLORS.goldHex : isCooling ? '#868e96' : accentHex);
+        this.abilityClassText.setText(classStr);
+        this.abilityNameText.setText(abName).setColor(isActive ? '#ffffff' : isCooling ? '#adb5bd' : accentHex);
+        this.abilityStatusText.setText(statusStr).setColor(isActive ? COLORS.goldHex : isCooling ? '#868e96' : accentHex);
+        this.abilityNameText.setScale(1);
+        const maxNameW = Math.max(48, abW - 28 - this.abilityStatusText.width);
+        if (this.abilityNameText.width > maxNameW) {
+          this.abilityNameText.setScale(Math.max(0.72, maxNameW / this.abilityNameText.width));
+        }
+        this.abilityPassiveText.setText(passiveStr);
+      }
+    } else if (this.abilityContainer?.visible) {
+      this.abilityContainer.setVisible(false);
     }
 
     // Buff pills (dirty-checked to avoid per-frame Graphics.clear() churn)
@@ -1045,6 +1349,14 @@ export class HUD {
       const blY = this.blContainer.y;
       const slotsTop = this.slotsContainer.visible ? blY - 38 : blY;
       if (sx >= blX - 4 && sx <= blX + (this.slotsContainer.visible ? Math.max(cardW, 214) : cardW) + 4 && sy >= slotsTop && sy <= blY + cardH + 4) {
+        return true;
+      }
+    }
+
+    // Desktop active ability badge
+    if (this.abilityContainer?.visible && this._abilityBounds) {
+      const b = this._abilityBounds;
+      if (sx >= b.left && sx <= b.right && sy >= b.top && sy <= b.bottom) {
         return true;
       }
     }
