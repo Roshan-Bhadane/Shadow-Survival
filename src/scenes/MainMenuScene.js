@@ -157,7 +157,7 @@ export class MainMenuScene extends Phaser.Scene {
     // Edition / status eyebrow
     const eyebrow = this.add.text(heroCx, ly, 'OUTBREAK CONTAINMENT // V' + GAME_INFO.version, {
       fontFamily: FONTS.body,
-      fontSize: shortLandscape ? '9px' : compact ? '10px' : '11px',
+      fontSize: shortLandscape ? '10px' : compact ? '11px' : '11px',
       fontStyle: 'bold',
       color: COLORS.bloodHex,
       letterSpacing: shortLandscape ? 1.2 : compact ? 1.5 : 3
@@ -215,7 +215,7 @@ export class MainMenuScene extends Phaser.Scene {
       fontFamily: FONTS.body,
       fontSize: shortLandscape ? '11px' : compact ? '12px' : '14px',
       fontStyle: 'bold',
-      color: '#ced4da',
+      color: '#E2E8F0',
       align: 'center',
       wordWrap: { width: Math.min(heroArea.w - 12, 520) },
       letterSpacing: shortLandscape ? 0.4 : compact ? 0.6 : 1.2
@@ -231,7 +231,7 @@ export class MainMenuScene extends Phaser.Scene {
       fontFamily: FONTS.display,
       fontSize: shortLandscape ? '10px' : '11px',
       fontStyle: 'bold',
-      color: COLORS.steelHex,
+      color: '#cbd5e1',
       letterSpacing: 2
     }).setOrigin(0.5, 0);
     heroGroup.add(mapLabel);
@@ -306,7 +306,7 @@ export class MainMenuScene extends Phaser.Scene {
       icon: 'icon_play',
       variant: 'primary',
       fontSize: shortLandscape ? 17 : compact ? 20 : 22,
-      subFontSize: shortLandscape ? 9 : 10,
+      subFontSize: shortLandscape ? 10 : 11,
       onClick: () => {
         const mapId = this.saveManager ? this.saveManager.getData().selectedMap : selectedMap.id;
         this.scene.start('GameScene', { mode: 'survival', mapId });
@@ -366,7 +366,7 @@ export class MainMenuScene extends Phaser.Scene {
       paddingX: navPadX,
       variant: 'secondary',
       fontSize: shortLandscape ? (tightNav ? 10 : 11) : compact ? 13 : 14,
-      subFontSize: shortLandscape ? 8 : 9,
+      subFontSize: 10,
       onClick: () => this.scene.start('AchievementsScene')
     });
 
@@ -419,9 +419,9 @@ export class MainMenuScene extends Phaser.Scene {
       }
       const lbl = this.add.text(cx, lblOffsetY, stItem.label, {
         fontFamily: FONTS.body,
-        fontSize: (compact || shortLandscape) ? '9px' : '10px',
+        fontSize: (compact || shortLandscape) ? '10px' : '11px',
         fontStyle: 'bold',
-        color: '#adb5bd',
+        color: '#E2E8F0',
         letterSpacing: 0.8
       }).setOrigin(0.5);
 

@@ -7,7 +7,12 @@ import { AchievementManager } from '../src/systems/AchievementManager.js';
 import { WeaponSystem } from '../src/systems/WeaponSystem.js';
 import { computeWeaponStats, getWeaponUpgradeCost } from '../src/systems/UpgradeSystem.js';
 import { WaveManager } from '../src/systems/WaveManager.js';
-import { findCursorTarget, resolveShootingIntent } from '../src/systems/ZombieAISystem.js';
+import {
+  DEFAULT_MOBILE_AIM_TOLERANCE_RAD,
+  findCursorTarget,
+  findDirectionalTarget,
+  resolveShootingIntent
+} from '../src/systems/ZombieAISystem.js';
 import { segmentIntersectsCircle } from '../src/systems/CollisionSystem.js';
 import { SpawnManager } from '../src/systems/SpawnManager.js';
 import { resolveSfxKey, getThrottleMs } from '../src/systems/AudioManager.js';
@@ -50,11 +55,17 @@ import { getAppearanceRenderSpec } from '../src/systems/SurvivorAppearanceSystem
 import {
   ACTIVE_ABILITY_KEY,
   CHARACTER_ABILITIES,
+  getAbilityHintPrefix,
   getCharacterAbility,
   getCharacterPassiveMods,
   getEffectiveWeaponMods,
   rollCriticalHit
 } from '../src/systems/CharacterAbilities.js';
+import {
+  DEFAULT_MAX_DPR,
+  computeDpiSizing,
+  getEffectiveDpr
+} from '../src/utils/displayDpi.js';
 import {
   ENDLESS_MODIFIERS,
   TIERS,
@@ -1572,6 +1583,237 @@ test('Phase 18 Release Audit: Blockers fixed, HP scaling capped at 6.0x base, HU
 
   const swSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'public', 'sw.js'), 'utf8');
   assert.match(swSrc, /CACHE_VERSION\s*=\s*['"]shadow-survival-v18/);
+});
+
+// --- Mobile AUTO vs MANUAL & High-DPI UI Quality Tests ---
+test('Mobile AUTO fires automatically when right stick aligns with valid enemy (even in inner zone)', () => {
+  const playerPos = { x: 400, y: 400 };
+  const enemyAhead = { active: true, x: 600, y: 406, radius: 20 }; // ~0.03 rad off 0 rad
+  const wall = { x: 500, y: 400, w: 30, h: 120, solid: true, blocksBullets: true };
+
+  // Aligned in inner zone (firing: false!) -> AUTO fires immediately and keeps exact stick aimAngle
+  const stickAngle = 0.05;
+  const aligned = resolveShootingIntent({
+    shootingMode: 'auto',
+    playerPos,
+    zombies: [enemyAhead],
+    maxRange: 760,
+    obstacles: [],
+    hasAmmo: true,
+    isReloading: false,
+    twinStick: { active: true, hasAim: true, angle: stickAngle, firing: false, zone: 'aim' }
+  });
+  assert.equal(aligned.wantsFire, true);
+  assert.equal(aligned.canAttemptFire, true);
+  assert.equal(aligned.target?.entity, enemyAhead);
+  assert.equal(aligned.aimAngle, stickAngle, 'must keep exact joystick aimAngle without snapping');
+
+  // Unaligned (aiming ~90 deg away) -> does NOT fire
+  const unaligned = resolveShootingIntent({
+    shootingMode: 'auto',
+    playerPos,
+    zombies: [enemyAhead],
+    maxRange: 760,
+    obstacles: [],
+    hasAmmo: true,
+    isReloading: false,
+    twinStick: { active: true, hasAim: true, angle: Math.PI / 2, firing: true, zone: 'fire' }
+  });
+  assert.equal(unaligned.wantsFire, false);
+  assert.equal(unaligned.canAttemptFire, false);
+  assert.equal(unaligned.target, null);
+
+  // Behind player -> does NOT fire
+  const behind = findDirectionalTarget(playerPos, Math.PI, [enemyAhead], null, 760, []);
+  assert.equal(behind, null);
+
+  // Outside tolerance cone -> does NOT fire
+  const outsideCone = resolveShootingIntent({
+    shootingMode: 'auto',
+    playerPos,
+    zombies: [enemyAhead],
+    maxRange: 760,
+    obstacles: [],
+    hasAmmo: true,
+    isReloading: false,
+    twinStick: { active: true, hasAim: true, angle: DEFAULT_MOBILE_AIM_TOLERANCE_RAD + 0.35, firing: false, zone: 'aim' }
+  });
+  assert.equal(outsideCone.wantsFire, false);
+
+  // Blocked by solid obstacle -> does NOT fire
+  const occluded = resolveShootingIntent({
+    shootingMode: 'auto',
+    playerPos,
+    zombies: [enemyAhead],
+    maxRange: 760,
+    obstacles: [wall],
+    hasAmmo: true,
+    isReloading: false,
+    twinStick: { active: true, hasAim: true, angle: 0, firing: false, zone: 'aim' }
+  });
+  assert.equal(occluded.wantsFire, false);
+  assert.equal(occluded.target, null);
+
+  // No valid enemy -> does NOT fire
+  const emptyField = resolveShootingIntent({
+    shootingMode: 'auto',
+    playerPos,
+    zombies: [],
+    maxRange: 760,
+    obstacles: [],
+    hasAmmo: true,
+    isReloading: false,
+    twinStick: { active: true, hasAim: true, angle: 0, firing: false, zone: 'aim' }
+  });
+  assert.equal(emptyField.wantsFire, false);
+
+  // Reloading or empty ammo -> blocks canAttemptFire
+  const reloading = resolveShootingIntent({
+    shootingMode: 'auto',
+    playerPos,
+    zombies: [enemyAhead],
+    maxRange: 760,
+    hasAmmo: true,
+    isReloading: true,
+    twinStick: { active: true, hasAim: true, angle: 0, firing: false, zone: 'aim' }
+  });
+  assert.equal(reloading.wantsFire, true);
+  assert.equal(reloading.canAttemptFire, false);
+
+  const emptyAmmo = resolveShootingIntent({
+    shootingMode: 'auto',
+    playerPos,
+    zombies: [enemyAhead],
+    maxRange: 760,
+    hasAmmo: false,
+    isReloading: false,
+    twinStick: { active: true, hasAim: true, angle: 0, firing: false, zone: 'aim' }
+  });
+  assert.equal(emptyAmmo.canAttemptFire, false);
+
+  // Releasing joystick -> stops firing even if enemy sits right in front
+  const released = resolveShootingIntent({
+    shootingMode: 'auto',
+    playerPos,
+    zombies: [enemyAhead],
+    cursorWorldPos: { x: 400, y: 400 },
+    maxRange: 760,
+    hasAmmo: true,
+    isReloading: false,
+    twinStick: { active: false, hasAim: false, angle: 0, firing: false, zone: 'idle' }
+  });
+  assert.equal(released.wantsFire, false);
+});
+
+test('Mobile MANUAL & mode switching keep AUTO/MANUAL strictly separated and desktop intact', () => {
+  const playerPos = { x: 400, y: 400 };
+  const enemyAhead = { active: true, x: 560, y: 400, radius: 20 };
+
+  // MANUAL inner zone aligned right at enemy -> MUST NOT fire
+  const manualInner = resolveShootingIntent({
+    shootingMode: 'manual',
+    playerPos,
+    zombies: [enemyAhead],
+    maxRange: 760,
+    hasAmmo: true,
+    isReloading: false,
+    twinStick: { active: true, hasAim: true, angle: 0, firing: false, zone: 'aim' }
+  });
+  assert.equal(manualInner.wantsFire, false);
+  assert.equal(manualInner.target, null);
+
+  // MANUAL outer zone aimed at empty ground -> fires directionally with no target lock
+  const manualOuter = resolveShootingIntent({
+    shootingMode: 'manual',
+    playerPos,
+    zombies: [enemyAhead],
+    maxRange: 760,
+    hasAmmo: true,
+    isReloading: false,
+    twinStick: { active: true, hasAim: true, angle: Math.PI / 2, firing: true, zone: 'fire' }
+  });
+  assert.equal(manualOuter.wantsFire, true);
+  assert.equal(manualOuter.canAttemptFire, true);
+  assert.equal(manualOuter.target, null);
+  assert.equal(manualOuter.aimAngle, Math.PI / 2);
+
+  // Switching MANUAL (outer zone off-target) -> AUTO immediately stops firing
+  const switchedToAuto = resolveShootingIntent({
+    shootingMode: 'auto',
+    playerPos,
+    zombies: [enemyAhead],
+    maxRange: 760,
+    hasAmmo: true,
+    isReloading: false,
+    twinStick: { active: true, hasAim: true, angle: Math.PI / 2, firing: true, zone: 'fire' }
+  });
+  assert.equal(switchedToAuto.wantsFire, false);
+
+  // Switching AUTO (inner zone on-target) -> MANUAL immediately stops firing
+  const switchedToManual = resolveShootingIntent({
+    shootingMode: 'manual',
+    playerPos,
+    zombies: [enemyAhead],
+    maxRange: 760,
+    hasAmmo: true,
+    isReloading: false,
+    twinStick: { active: true, hasAim: true, angle: 0, firing: false, zone: 'aim' }
+  });
+  assert.equal(switchedToManual.wantsFire, false);
+
+  // Desktop AUTO remains strictly cursor-targeted (never directional ray!)
+  const deskAutoIdle = resolveShootingIntent({
+    shootingMode: 'auto',
+    playerPos,
+    cursorWorldPos: { x: 480, y: 400 }, // pointing toward enemy, NOT hovering over enemy
+    zombies: [enemyAhead],
+    maxRange: 760,
+    hasAmmo: true,
+    isReloading: false,
+    twinStick: null
+  });
+  assert.equal(deskAutoIdle.wantsFire, false, 'desktop AUTO must NOT fire unless cursor hovers enemy');
+  const deskAutoHover = resolveShootingIntent({
+    shootingMode: 'auto',
+    playerPos,
+    cursorWorldPos: { x: 560, y: 400 },
+    zombies: [enemyAhead],
+    maxRange: 760,
+    hasAmmo: true,
+    isReloading: false,
+    twinStick: null
+  });
+  assert.equal(deskAutoHover.wantsFire, true);
+});
+
+test('High-DPI scaling helper caps DPR at 2 and mobile ability hints omit [SPACE]', () => {
+  assert.equal(DEFAULT_MAX_DPR, 2);
+  assert.equal(getEffectiveDpr(0), 1);
+  assert.equal(getEffectiveDpr(-2), 1);
+  assert.equal(getEffectiveDpr(Number.NaN), 1);
+  assert.equal(getEffectiveDpr(1), 1);
+  assert.equal(getEffectiveDpr(1.5), 1.5);
+  assert.equal(getEffectiveDpr(2.75), 2);
+  assert.equal(getEffectiveDpr(3.5, 2), 2);
+
+  const s = computeDpiSizing(844, 390, 2.75, 2);
+  assert.deepEqual(s, { dpr: 2, cssWidth: 844, cssHeight: 390, canvasWidth: 1688, canvasHeight: 780 });
+
+  assert.equal(getAbilityHintPrefix(true), 'TAP:');
+  assert.equal(getAbilityHintPrefix(false), '[SPACE]');
+
+  const mainSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'src', 'main.js'), 'utf8');
+  assert.match(mainSrc, /installTextDprDefault/);
+  assert.match(mainSrc, /installHighDpiCanvas/);
+
+  const custSrc = fs.readFileSync(path.join(PROJECT_ROOT, 'src', 'scenes', 'SurvivorCustomizationScene.js'), 'utf8');
+  assert.match(custSrc, /getAbilityHintPrefix\(isTouchDevice\(\)\)/);
+  assert.doesNotMatch(custSrc, /\[SPACE\]/);
+
+  const joySrc = fs.readFileSync(path.join(PROJECT_ROOT, 'src', 'ui', 'VirtualJoystick.js'), 'utf8');
+  assert.match(joySrc, /setAutoLocked\(/);
+  assert.match(joySrc, /AUTO FIRE/);
+  assert.match(joySrc, /this\.autoLocked = false/);
 });
 
 console.log(`\nALL ${passed} CORE, PHASE 13, 14, 14.1, 15, 16, 17 & 18 REGRESSION TESTS PASSED.\n`);

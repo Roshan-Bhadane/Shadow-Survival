@@ -4,6 +4,13 @@
 export const ACTIVE_ABILITY_KEY = 'Space';
 export const ACTIVE_ABILITY_LABEL = 'SPACE';
 
+/**
+ * Returns device-appropriate label prefix for triggering active survivor abilities.
+ */
+export function getAbilityHintPrefix(isTouch = false) {
+  return isTouch ? 'TAP:' : '[SPACE]';
+}
+
 export const CHARACTER_ABILITIES = {
   default: {
     id: 'default',

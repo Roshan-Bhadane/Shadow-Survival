@@ -209,6 +209,7 @@ export class GameScene extends Phaser.Scene {
       this.hud.resize(gameSize.width, gameSize.height);
       this.joystick.resize(gameSize.width, gameSize.height);
       this.joystick.resetAll();
+      this.autoTarget = null;
       this.mouseDown = false;
     };
     this.scale.on('resize', this.onResize);
@@ -220,6 +221,8 @@ export class GameScene extends Phaser.Scene {
     const s = this.saveManager.getSettings();
     this.reducedEffects = Boolean(s.reducedEffects);
     this.joystick.setFireButtonMode(s.shootingMode === 'auto');
+    this.joystick.setAutoLocked?.(false);
+    this.autoTarget = null;
     this.joystick.applyControlsConfig();
     this.mouseDown = false;
   }
@@ -230,6 +233,8 @@ export class GameScene extends Phaser.Scene {
     }
     if (typeof s.shootingMode === 'string') {
       this.joystick.setFireButtonMode(s.shootingMode === 'auto');
+      this.joystick.setAutoLocked?.(false);
+      this.autoTarget = null;
     }
     this.mouseDown = false;
   }
@@ -344,18 +349,23 @@ export class GameScene extends Phaser.Scene {
     const now = this.time.now;
     if (this._lastModeToggle && now - this._lastModeToggle < 180) return;
     this._lastModeToggle = now;
-    // Clear stale manual button state when switching modes
+    // Clear stale firing/lock state immediately when switching modes
     this.mouseDown = false;
+    this.autoTarget = null;
     const cur = this.saveManager.getSettings();
     const next = cur.shootingMode === 'auto' ? 'manual' : 'auto';
     this.saveManager.updateSettings({ shootingMode: next });
     this.joystick.setFireButtonMode(next === 'auto');
+    this.joystick.setAutoLocked?.(false);
     this.audio.playSfx('button_click');
+    const isMobile = this.joystick.isShown();
     this.hud.showBanner(
       next === 'auto' ? 'AUTO-FIRE: ON' : 'MANUAL AIM',
-      next === 'auto' ? 'HOVER ENEMY TO FIRE' : 'CLICK / HOLD TO FIRE',
+      isMobile
+        ? (next === 'auto' ? 'AIM AT ENEMY TO AUTO-FIRE' : 'OUTER RING TO FIRE')
+        : (next === 'auto' ? 'HOVER ENEMY TO FIRE' : 'CLICK / HOLD TO FIRE'),
       next === 'auto' ? COLORS.greenHex : COLORS.amberHex,
-      1100
+      1150
     );
   }
 
@@ -391,6 +401,8 @@ export class GameScene extends Phaser.Scene {
   openPause() {
     if (this.isEnded || this.scene.isPaused('GameScene')) return;
     this.mouseDown = false;
+    this.autoTarget = null;
+    this.joystick.setAutoLocked?.(false);
     this.joystick.resetAll();
     this.audio.playSfx('button_click');
     this.scene.pause('GameScene');
@@ -924,21 +936,29 @@ export class GameScene extends Phaser.Scene {
 
     const aimAngle = intent.aimAngle;
     this.autoTarget = intent.target;
+    const isMobileAuto = useTwinStick && settings.shootingMode === 'auto';
+    this.joystick.setAutoLocked?.(Boolean(isMobileAuto && twinStickAim?.active && twinStickAim?.hasAim && intent.target));
 
     this.aimGfx.clear();
     if (intent.target) {
-      // Subtle lock ring strictly on the cursor-hovered target (desktop AUTO)
-      this.aimGfx.lineStyle(2, COLORS.green, 0.78);
+      // Subtle lock ring on aligned/hovered valid target (desktop AUTO or mobile AUTO)
+      this.aimGfx.lineStyle(2, COLORS.green, 0.82);
       this.aimGfx.strokeCircle(intent.target.x, intent.target.y, (intent.target.isBoss ? 52 : 28));
-    } else if (twinStickAim && twinStickAim.active && twinStickAim.hasAim) {
-      // Crisp twin-stick directional laser sightline (amber = aim only, crimson = firing)
-      const sightLen = Math.min(220, activeStats?.range || 220);
-      const sightColor = twinStickAim.firing ? COLORS.danger : COLORS.amber;
+    }
+    if (twinStickAim && twinStickAim.active && twinStickAim.hasAim) {
+      // Crisp twin-stick directional sightline:
+      //  - AUTO: emerald when target-aligned (auto-firing), cyan when scanning
+      //  - MANUAL: crimson in outer firing zone, amber in inner aim-only zone
+      const sightLen = Math.min(isMobileAuto ? (activeStats?.range || 320) : 220, activeStats?.range || 320);
+      const sightColor = isMobileAuto
+        ? (intent.target ? COLORS.green : COLORS.cyan)
+        : (twinStickAim.firing ? COLORS.danger : COLORS.amber);
+      const activeSight = isMobileAuto ? Boolean(intent.target) : twinStickAim.firing;
       const sx = pPos.x + Math.cos(aimAngle) * 28;
       const sy = pPos.y + Math.sin(aimAngle) * 28;
       const ex = pPos.x + Math.cos(aimAngle) * sightLen;
       const ey = pPos.y + Math.sin(aimAngle) * sightLen;
-      this.aimGfx.lineStyle(twinStickAim.firing ? 2.2 : 1.5, sightColor, twinStickAim.firing ? 0.55 : 0.32);
+      this.aimGfx.lineStyle(activeSight ? 2.4 : 1.6, sightColor, activeSight ? 0.62 : 0.34);
       this.aimGfx.lineBetween(sx, sy, ex, ey);
     }
 

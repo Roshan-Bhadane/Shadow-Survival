@@ -313,11 +313,105 @@ export function findCursorTarget(
   return best;
 }
 
+export const DEFAULT_MOBILE_AIM_TOLERANCE_RAD = 0.22; // ~12.6 deg half-angle (~25 deg full cone)
+
 /**
- * Resolves aim angle, hovered target, and firing intent for desktop ('auto' / 'manual')
+ * Finds the best alive visible enemy aligned with a directional aim ray (used by Mobile AUTO mode).
+ * Strictly ignores enemies behind the player, outside `aimToleranceRad`, out of `maxRange`,
+ * or occluded by solid obstacles. Never performs proximity-based nearest-enemy targeting.
+ * Returns { x, y, entity, isBoss, dist, angleDiff, hasLOS: true } or null.
+ */
+export function findDirectionalTarget(
+  playerPos,
+  aimAngle,
+  zombies = [],
+  boss = null,
+  maxRange = 760,
+  obstacles = [],
+  aimToleranceRad = DEFAULT_MOBILE_AIM_TOLERANCE_RAD
+) {
+  if (!playerPos || !Number.isFinite(aimAngle)) return null;
+
+  const dirX = Math.cos(aimAngle);
+  const dirY = Math.sin(aimAngle);
+  const maxRangeSq = maxRange * maxRange;
+  const safeTol = Number.isFinite(aimToleranceRad) && aimToleranceRad >= 0
+    ? aimToleranceRad
+    : DEFAULT_MOBILE_AIM_TOLERANCE_RAD;
+
+  let best = null;
+
+  const consider = (entity, isBoss) => {
+    if (!entity || !entity.active) return;
+
+    const dx = entity.x - playerPos.x;
+    const dy = entity.y - playerPos.y;
+    const dSq = dx * dx + dy * dy;
+    if (dSq > maxRangeSq) return;
+
+    const dist = Math.sqrt(dSq);
+    const radius = entity.radius || (isBoss ? 44 : 20);
+    const dot = dx * dirX + dy * dirY;
+
+    // Never fire at enemies behind the player
+    if (dist > radius && dot <= 0) return;
+
+    let aligned = false;
+    let angleDiff = 0;
+    if (dist <= radius * 0.65) {
+      aligned = dot >= -radius * 0.25;
+      angleDiff = 0;
+    } else {
+      const entityAngle = Math.atan2(dy, dx);
+      angleDiff = Math.abs(Math.atan2(Math.sin(entityAngle - aimAngle), Math.cos(entityAngle - aimAngle)));
+      const angularSize = Math.asin(Math.min(1, radius / Math.max(dist, radius)));
+      aligned = angleDiff <= safeTol + angularSize * 0.65;
+    }
+
+    if (!aligned) return;
+
+    if (!hasLineOfSight(playerPos.x, playerPos.y, entity.x, entity.y, obstacles)) {
+      return;
+    }
+
+    if (
+      !best ||
+      angleDiff < best.angleDiff - 1e-6 ||
+      (Math.abs(angleDiff - best.angleDiff) <= 1e-6 && dist < best.dist)
+    ) {
+      best = {
+        x: entity.x,
+        y: entity.y,
+        entity,
+        isBoss,
+        dist,
+        angleDiff,
+        hasLOS: true
+      };
+    }
+  };
+
+  if (zombies) {
+    for (let i = 0; i < zombies.length; i++) {
+      consider(zombies[i], false);
+    }
+  }
+
+  if (boss && boss.active) {
+    consider(boss, true);
+  }
+
+  return best;
+}
+
+/**
+ * Resolves aim angle, hovered/aligned target, and firing intent for desktop ('auto' / 'manual')
  * and mobile twin-stick control modes without duplicating weapon logic.
- * When `twinStick` is provided and `twinStick.active === true`, the right joystick directly
- * drives aim direction and outer-zone firing (never using proximity auto-aim or mouse coords).
+ * - Mobile twin-stick 'auto': right joystick aims; automatically fires ONLY while the aim direction
+ *   is aligned with a visible valid enemy (no outer ring required, never proximity auto-aim).
+ * - Mobile twin-stick 'manual': inner zone aims only, outer zone aims + fires in stick direction.
+ * - Desktop 'auto': cursor-targeted automatic fire strictly while hovering a valid enemy.
+ * - Desktop 'manual': cursor aims; left mouse button / firePressed fires.
  * Returns { aimAngle, target, wantsFire, canAttemptFire }.
  */
 export function resolveShootingIntent({
@@ -333,12 +427,21 @@ export function resolveShootingIntent({
   hasAmmo = false,
   isReloading = false,
   hoverPadding = 16,
+  aimToleranceRad = DEFAULT_MOBILE_AIM_TOLERANCE_RAD,
   twinStick = null,
   fallbackAngle = 0
 } = {}) {
-  // Mobile Twin-Stick mode: right joystick inner zone aims only, outer zone aims + fires
+  // Mobile Twin-Stick mode
   if (twinStick && twinStick.active) {
     const aimAngle = twinStick.hasAim ? twinStick.angle : fallbackAngle;
+    if (shootingMode === 'auto') {
+      const target = twinStick.hasAim
+        ? findDirectionalTarget(playerPos, aimAngle, zombies, boss, maxRange, obstacles, aimToleranceRad)
+        : null;
+      const wantsFire = Boolean(twinStick.hasAim && target);
+      const canAttemptFire = wantsFire && Boolean(hasAmmo) && !isReloading;
+      return { aimAngle, target, wantsFire, canAttemptFire };
+    }
     const wantsFire = Boolean(twinStick.hasAim && twinStick.firing);
     const canAttemptFire = wantsFire && Boolean(hasAmmo) && !isReloading;
     return { aimAngle, target: null, wantsFire, canAttemptFire };

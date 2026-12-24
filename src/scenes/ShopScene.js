@@ -380,10 +380,10 @@ export class ShopScene extends Phaser.Scene {
       const badgeColor = equipped ? COLORS.amberHex : owned ? COLORS.greenHex : COLORS.dangerHex;
       const badgeTxt = this.add.text(row.w - 6, row.h / 2, badgeLabel, {
         fontFamily: FONTS.display,
-        fontSize: row.h >= 30 ? '9px' : '8px',
+        fontSize: '10px',
         fontStyle: 'bold',
         color: badgeColor,
-        letterSpacing: 0.6
+        letterSpacing: 0.5
       }).setOrigin(1, 0.5);
       rowContainer.add(badgeTxt);
 
@@ -444,9 +444,9 @@ export class ShopScene extends Phaser.Scene {
 
     const hpBadge = this.add.text(sv.w - 8, sv.headerH / 2, `HP ${playerBonus.maxHealth}`, {
       fontFamily: FONTS.body,
-      fontSize: '9px',
+      fontSize: '10px',
       fontStyle: 'bold',
-      color: COLORS.boneHex
+      color: '#E2E8F0'
     }).setOrigin(1, 0.5);
     svPanel.add(hpBadge);
 
@@ -470,9 +470,9 @@ export class ShopScene extends Phaser.Scene {
 
       const lbl = this.add.text(rx + 6, ry + Math.round(row.h * 0.34), upg.label, {
         fontFamily: FONTS.display,
-        fontSize: row.h >= 30 ? '10px' : '9px',
+        fontSize: '10px',
         fontStyle: 'bold',
-        color: COLORS.boneHex
+        color: '#E2E8F0'
       }).setOrigin(0, 0.5);
       if (lbl.width > textAvailW) {
         lbl.setScale(textAvailW / lbl.width);
@@ -671,7 +671,7 @@ export class ShopScene extends Phaser.Scene {
     if (!isUnlocked) {
       const lockBadge = this.add.text(up.w - 10, up.headerH / 2, 'UNLOCK WEAPON TO UPGRADE', {
         fontFamily: FONTS.body,
-        fontSize: '9px',
+        fontSize: '10px',
         fontStyle: 'bold',
         color: COLORS.dangerHex,
         letterSpacing: 0.4
@@ -726,9 +726,9 @@ export class ShopScene extends Phaser.Scene {
       const lvlLabel = isMax ? 'MAX' : `L${lvl}/${stat.maxLevel}`;
       const lvlTxt = this.add.text(cx + 8 + textZoneW, cy + Math.round(card.h * 0.33), lvlLabel, {
         fontFamily: FONTS.body,
-        fontSize: card.h >= 48 ? '10px' : '9px',
+        fontSize: '10px',
         fontStyle: 'bold',
-        color: isMax ? COLORS.greenHex : isUnlocked ? COLORS.amberHex : '#5c6370'
+        color: isMax ? COLORS.greenHex : isUnlocked ? COLORS.amberHex : '#94a3b8'
       }).setOrigin(1, 0.5);
 
       const maxStatLblW = Math.max(36, textZoneW - lvlTxt.width - 6);
@@ -797,9 +797,9 @@ export class ShopScene extends Phaser.Scene {
         : `UNLOCK COST: ${formatNumber(weaponDef.unlockCost)} C`;
       const sumSub = this.add.text(sx + 10, sy + Math.round(sum.h * 0.70), sumSubText, {
         fontFamily: FONTS.body,
-        fontSize: sum.h >= 48 ? '10px' : '9px',
+        fontSize: '10px',
         fontStyle: 'bold',
-        color: isUnlocked ? '#adb5bd' : COLORS.dangerHex
+        color: isUnlocked ? '#E2E8F0' : COLORS.dangerHex
       }).setOrigin(0, 0.5);
       if (sumSub.width > sum.w - 18) {
         sumSub.setScale((sum.w - 18) / sumSub.width);

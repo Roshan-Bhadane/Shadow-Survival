@@ -15,7 +15,7 @@ A dark, atmospheric **2D Top-Down Zombie Survival Shooter** built with **Phaser 
 - **Two Game Modes:** Endless **Survival Mode** (3 selectable maps with biome enemy weighting and map signature bosses) and **6-Mission Campaign Mode** culminating in `OMEGA SUBJECT-09` (with elite hordes in Mission 5).
 - **Cursor-Targeted Shooting (Desktop) & Twin-Stick Touch (Mobile):**
   - Desktop supports **Manual Mode** (mouse aim + Left Mouse Button hold) and **Cursor-Targeted Auto Mode** (fires automatically *only* while hovering a valid enemy with unobstructed line of sight — never proximity auto-aim).
-  - Mobile uses dual multi-touch virtual joysticks: Left stick moves, Right stick inner zone aims only, and Right stick outer ring aims + fires continuously.
+  - Mobile uses dual multi-touch virtual joysticks: Left stick moves; Right stick supports **Mobile AUTO** (aim at a visible enemy to auto-fire from any zone, emerald/cyan indicator) and **Mobile MANUAL** (inner zone aims only, outer crimson ring fires continuously in the stick's direction).
 - **5 Distinct Weapons:** `M9 PISTOL`, `M870 SHOTGUN` (6-pellet spread), `AK-47 RIFLE` (full-auto), `M24 SNIPER` (3-target piercing), and `M249 HMG` (75-round sustained fire).
 - **4 Playable Survivor Classes (Passive + Active Abilities):** Distinct top-down silhouettes paired with gameplay-defining abilities — while outfits, headgear, and accessories remain **100% cosmetic-only**.
 - **5 Zombie Types & Mini-Bosses:** `Walker`, `Runner`, `Tank`, `Toxic Spitter` (ranged acid projectiles), and `Elite Stalker`, plus escalated **`alpha_brute`** and **`alpha_elite`** mini-boss encounters.
@@ -27,7 +27,7 @@ A dark, atmospheric **2D Top-Down Zombie Survival Shooter** built with **Phaser 
   - Responsive 2-column mobile-landscape **Armory** for weapon unlocks, weapon upgrades (**Damage**, **Fire Rate**, **Magazine**, **Reload**, **Accuracy**), and combat upgrades (**Armor**, **Boots**, **Ammo Pouch**).
   - Separate **Survivor Customization** screen with live top-down previews for playable characters and cosmetic-only outfits, headgear, and accessories.
 - **Customizable Mobile Controls:** `SETTINGS → CUSTOMIZE LAYOUT` lets players drag, resize, adjust opacity, tune sensitivity/dead-zone/fire threshold, snap, and reset all **7 mobile controls** (`moveStick`, `aimStick`, `fireIndicator`, `reloadBtn`, `swapBtn`, `scopeBtn`, `abilityBtn`).
-- **Immersive Landscape PWA:** Portrait orientation guard on touch phones, Fullscreen + orientation lock support (when supported by the browser), web app manifest, local PNG icons, and offline-capable Service Worker (`shadow-survival-v18-1`).
+- **Immersive Landscape PWA:** Portrait orientation guard on touch phones, Fullscreen + orientation lock support (when supported by the browser), web app manifest, local PNG icons, capped `2×` high-DPI rendering (`displayDpi.js`), and offline-capable Service Worker (`shadow-survival-v18-2`).
 - **11 Persistent Achievements**, full **LocalStorage** persistence (`shadow_survival_save_v1`, `shadow_survival_cosmetics_v1`, `shadow_survival_mobile_controls_v1`), dark horror **Web Audio API** music + local WAV SFX, and zero backend/paid dependencies.
 
 ---
@@ -50,8 +50,8 @@ A dark, atmospheric **2D Top-Down Zombie Survival Shooter** built with **Phaser 
 | Action | Desktop | Mobile / Touch (Landscape) |
 |---|---|---|
 | Move | `W` `A` `S` `D` or Arrow keys | Left virtual joystick |
-| Aim | Mouse cursor | Right joystick inner ring (aim only) |
-| Shoot | Left Mouse Button (**Manual**) or hover enemy (**Cursor-Targeted Auto**) | Right joystick outer ring (aim + auto-fire) |
+| Aim | Mouse cursor | Right joystick (**AUTO**: aim direction auto-fires on aligned target; **MANUAL**: inner ring aims only) |
+| Shoot | Left Mouse Button (**Manual**) or hover enemy (**Cursor-Targeted Auto**) | Right joystick (**AUTO**: aligned visible enemy, no outer ring needed; **MANUAL**: outer crimson ring) |
 | Active Ability | `SPACE` or `E` (or click ability badge) | Customizable `ABILITY` button |
 | Reload | `R` | `RLD` button |
 | Switch Weapon | `1`–`5`, `Q`, or Mouse Wheel | `SWAP` button |

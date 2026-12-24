@@ -127,7 +127,7 @@ export class GameOverScene extends Phaser.Scene {
       fontFamily: FONTS.body,
       fontSize: `${layout.subtitleFontSize}px`,
       fontStyle: 'bold',
-      color: '#ced4da',
+      color: '#E2E8F0',
       align: headerLeftAligned ? 'left' : 'center',
       wordWrap: { width: layout.subtitleMaxW },
       letterSpacing: 1
@@ -172,7 +172,7 @@ export class GameOverScene extends Phaser.Scene {
         fontFamily: FONTS.body,
         fontSize: `${layout.statLabelFontSize}px`,
         fontStyle: 'bold',
-        color: '#adb5bd',
+        color: '#E2E8F0',
         letterSpacing: isLandscape ? 0.5 : 0.7
       }).setOrigin(0.5);
 
@@ -205,9 +205,9 @@ export class GameOverScene extends Phaser.Scene {
       const names = newlyUnlocked.map((a) => (typeof a === 'string' ? a : a.title)).slice(0, 3).join('  •  ');
       const awBody = this.add.text(0, aw.y + (awCompact ? 25 : 36), names + (newlyUnlocked.length > 3 ? ` +${newlyUnlocked.length - 3}` : ''), {
         fontFamily: FONTS.body,
-        fontSize: aw.h <= 36 ? '9px' : awCompact ? '10px' : '11px',
+        fontSize: awCompact ? '10px' : '11px',
         fontStyle: 'bold',
-        color: COLORS.boneHex,
+        color: '#E2E8F0',
         align: 'center',
         wordWrap: { width: aw.w - 20 }
       }).setOrigin(0.5);

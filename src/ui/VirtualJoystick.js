@@ -41,6 +41,7 @@ export class VirtualJoystick {
     this.enabled = true;
     this.visible = false;
     this.isAutoMode = false;
+    this.autoLocked = false;
     this._destroyed = false;
 
     this.reloadQueued = false;
@@ -474,7 +475,9 @@ export class VirtualJoystick {
     const tx = roundHalf(aim.thumbX);
     const ty = roundHalf(aim.thumbY);
     const angleKey = aim.hasAim ? Math.round(aim.angle * 30) : 0;
-    const key = `${tx}|${ty}|${aim.active ? 1 : 0}|${aim.hasAim ? 1 : 0}|${aim.zone}|${angleKey}|${this.rightBaseRadius}|${this.rightDeadZone}|${this.fireThreshold}|${this.aimThumbRadius}`;
+    const autoFlag = this.isAutoMode ? 1 : 0;
+    const lockFlag = this.autoLocked ? 1 : 0;
+    const key = `${tx}|${ty}|${aim.active ? 1 : 0}|${aim.hasAim ? 1 : 0}|${aim.zone}|${angleKey}|${autoFlag}|${lockFlag}|${this.rightBaseRadius}|${this.rightDeadZone}|${this.fireThreshold}|${this.aimThumbRadius}`;
     if (!force && key === this._rightRenderKey) return;
     this._rightRenderKey = key;
 
@@ -482,15 +485,23 @@ export class VirtualJoystick {
     const dzR = this.rightMaxRadius * this.rightDeadZone;
     const fireR = this.rightMaxRadius * this.fireThreshold;
     const thumbR = this.aimThumbRadius || this.thumbRadius;
-    const isAim = aim.zone === 'aim';
-    const isFire = aim.zone === 'fire';
     const active = aim.active;
+    const isAuto = this.isAutoMode;
+    const isAutoFiring = isAuto && aim.hasAim && this.autoLocked;
+    const isAutoAiming = isAuto && aim.hasAim && !this.autoLocked;
+    const isAim = !isAuto && aim.zone === 'aim';
+    const isFire = !isAuto && aim.zone === 'fire';
 
     const bg = this.rightBaseGfx;
     bg.clear();
 
-    // Subtle crimson glow halo when in FIRE zone
-    if (isFire) {
+    // Outer glow halo when firing (emerald in AUTO lock, crimson in MANUAL outer zone)
+    if (isAutoFiring) {
+      bg.fillStyle(COLORS.green, 0.16);
+      bg.fillCircle(0, 0, baseR + 11);
+      bg.fillStyle(COLORS.green, 0.22);
+      bg.fillCircle(0, 0, baseR + 5);
+    } else if (isFire) {
       bg.fillStyle(0xff4d4d, 0.16);
       bg.fillCircle(0, 0, baseR + 12);
       bg.fillStyle(0xff4d4d, 0.2);
@@ -501,11 +512,17 @@ export class VirtualJoystick {
     }
 
     // Charcoal circular base
-    bg.fillStyle(0x0c0e14, isFire ? 0.72 : active ? 0.62 : 0.46);
+    bg.fillStyle(0x0c0e14, isFire || isAutoFiring ? 0.72 : active ? 0.62 : 0.46);
     bg.fillCircle(0, 0, baseR);
 
-    // Subtle tinted ring wash when aiming/firing
-    if (isFire) {
+    // Subtle tinted wash reflecting mode & active state
+    if (isAutoFiring) {
+      bg.fillStyle(0x1b4728, 0.28);
+      bg.fillCircle(0, 0, baseR);
+    } else if (isAutoAiming) {
+      bg.fillStyle(COLORS.cyan, 0.08);
+      bg.fillCircle(0, 0, baseR);
+    } else if (isFire) {
       bg.fillStyle(0x7a1616, 0.22);
       bg.fillCircle(0, 0, baseR);
     } else if (isAim) {
@@ -514,19 +531,35 @@ export class VirtualJoystick {
     }
 
     // Outer boundary ring
-    const outerColor = isFire ? 0xff4d4d : isAim ? COLORS.amber : COLORS.steel;
-    bg.lineStyle(isFire ? 2.8 : active ? 2.2 : 1.8, outerColor, isFire ? 0.96 : active ? 0.88 : 0.56);
+    const outerColor = isAutoFiring
+      ? COLORS.green
+      : isAutoAiming
+        ? COLORS.cyan
+        : isAuto
+          ? 0x4b8f68
+          : isFire
+            ? 0xff4d4d
+            : isAim
+              ? COLORS.amber
+              : COLORS.steel;
+    bg.lineStyle(isFire || isAutoFiring ? 2.8 : active ? 2.2 : 1.8, outerColor, isFire || isAutoFiring ? 0.96 : active ? 0.88 : 0.62);
     bg.strokeCircle(0, 0, baseR);
 
-    // Prominent firing-threshold ring (0.62 * rightMaxRadius)
-    const fireRingColor = isFire ? 0xff4d4d : isAim ? 0xff8787 : 0xc92a2a;
-    bg.lineStyle(isFire ? 2.8 : isAim ? 2 : 1.6, fireRingColor, isFire ? 0.98 : isAim ? 0.66 : 0.42);
-    bg.strokeCircle(0, 0, fireR);
+    if (isAuto) {
+      // Soft inner alignment guide (no outer-ring fire gate in AUTO mode)
+      bg.lineStyle(1.1, isAutoFiring ? COLORS.green : COLORS.cyan, isAutoFiring ? 0.55 : 0.28);
+      bg.strokeCircle(0, 0, (dzR + baseR) * 0.52);
+    } else {
+      // Prominent firing-threshold ring (0.62 * rightMaxRadius) in MANUAL mode
+      const fireRingColor = isFire ? 0xff4d4d : isAim ? 0xff8787 : 0xc92a2a;
+      bg.lineStyle(isFire ? 2.8 : isAim ? 2 : 1.6, fireRingColor, isFire ? 0.98 : isAim ? 0.66 : 0.42);
+      bg.strokeCircle(0, 0, fireR);
 
-    // Faint inner AIM guide ring
-    const aimGuideR = (dzR + fireR) * 0.5;
-    bg.lineStyle(1, isAim ? COLORS.amber : COLORS.steel, isAim ? 0.42 : 0.16);
-    bg.strokeCircle(0, 0, aimGuideR);
+      // Faint inner AIM guide ring
+      const aimGuideR = (dzR + fireR) * 0.5;
+      bg.lineStyle(1, isAim ? COLORS.amber : COLORS.steel, isAim ? 0.42 : 0.16);
+      bg.strokeCircle(0, 0, aimGuideR);
+    }
 
     // Dead-zone center dot
     bg.fillStyle(active ? outerColor : COLORS.steel, active ? 0.34 : 0.24);
@@ -541,7 +574,8 @@ export class VirtualJoystick {
       const perpY = Math.cos(a) * 5;
       const baseX = Math.cos(a) * (baseR - 5);
       const baseY = Math.sin(a) * (baseR - 5);
-      bg.fillStyle(isFire ? 0xff4d4d : COLORS.amber, 0.96);
+      const tickColor = isAutoFiring ? COLORS.green : isAutoAiming ? COLORS.cyan : isFire ? 0xff4d4d : COLORS.amber;
+      bg.fillStyle(tickColor, 0.96);
       bg.beginPath();
       bg.moveTo(tipX, tipY);
       bg.lineTo(baseX + perpX, baseY + perpY);
@@ -550,45 +584,71 @@ export class VirtualJoystick {
       bg.fillPath();
     }
 
-    // Thumb knob color shift: steel (idle) -> amber (AIM) -> bright crimson (FIRE)
-    const knobFill = isFire ? 0xff4d4d : isAim ? COLORS.amber : 0xadb5bd;
-    const knobRim = isFire ? 0xffe3e3 : isAim ? 0xfff4e0 : 0xffffff;
-    const knobAlpha = isFire ? 0.95 : isAim ? 0.9 : active ? 0.72 : 0.52;
+    // Thumb knob color shift reflecting current firing mode & state
+    const knobFill = isAutoFiring
+      ? COLORS.green
+      : isAutoAiming
+        ? COLORS.cyan
+        : isFire
+          ? 0xff4d4d
+          : isAim
+            ? COLORS.amber
+            : 0xadb5bd;
+    const knobRim = isAutoFiring
+      ? 0xe6fcef
+      : isAutoAiming
+        ? 0xe2e8f0
+        : isFire
+          ? 0xffe3e3
+          : isAim
+            ? 0xfff4e0
+            : 0xffffff;
+    const knobAlpha = isFire || isAutoFiring ? 0.95 : isAim || isAutoAiming ? 0.9 : active ? 0.72 : 0.56;
 
     const tg = this.rightThumbGfx;
     tg.clear();
-    if (isFire) {
-      tg.fillStyle(0xff4d4d, 0.28);
+    if (isFire || isAutoFiring) {
+      tg.fillStyle(isAutoFiring ? COLORS.green : 0xff4d4d, 0.28);
       tg.fillCircle(tx, ty, thumbR + 6);
     }
     tg.fillStyle(0x000000, 0.38);
     tg.fillCircle(tx, ty + 2, thumbR + 1);
     tg.fillStyle(knobFill, knobAlpha);
     tg.fillCircle(tx, ty, thumbR);
-    tg.lineStyle(2, knobRim, active ? 0.95 : 0.48);
+    tg.lineStyle(2, knobRim, active ? 0.95 : 0.52);
     tg.strokeCircle(tx, ty, thumbR);
-    tg.fillStyle(0xffffff, isFire ? 0.28 : active ? 0.2 : 0.1);
+    tg.fillStyle(0xffffff, isFire || isAutoFiring ? 0.28 : active ? 0.2 : 0.12);
     tg.fillCircle(tx - thumbR * 0.22, ty - thumbR * 0.22, thumbR * 0.32);
 
-    // Compact status badge positioned via independent badgeContainer (reflects twin-stick state only)
-    const label = isFire ? 'FIRE' : isAim ? 'AIM' : 'AIM / FIRE';
-    const textColor = isFire ? '#ffe3e3' : isAim ? COLORS.amberHex : '#9aa0a6';
-    const pillBorder = isFire ? 0xff4d4d : isAim ? COLORS.amber : COLORS.steel;
-    const pillFill = isFire ? 0x5c1010 : isAim ? 0x3b2606 : 0x0c0e14;
-    const pillW = isFire || isAim ? 48 : 74;
-    const pillH = 18;
+    // Compact high-contrast status badge reflecting active mobile mode & lock/fire state
+    const label = isAuto
+      ? (isAutoFiring ? 'AUTO FIRE' : isAutoAiming ? 'AUTO AIM' : 'AUTO')
+      : (isFire ? 'FIRE' : isAim ? 'AIM' : 'AIM / FIRE');
+    const textColor = isAuto
+      ? (isAutoFiring ? '#e6fcef' : isAutoAiming ? '#e2e8f0' : '#a9e3b8')
+      : (isFire ? '#ffe3e3' : isAim ? '#fff4e0' : '#e2e8f0');
+    const pillBorder = isAuto
+      ? (isAutoFiring ? COLORS.green : isAutoAiming ? COLORS.cyan : 0x4b8f68)
+      : (isFire ? 0xff4d4d : isAim ? COLORS.amber : COLORS.steel);
+    const pillFill = isAuto
+      ? (isAutoFiring ? 0x10301c : isAutoAiming ? 0x0e2230 : 0x0c1612)
+      : (isFire ? 0x5c1010 : isAim ? 0x3b2606 : 0x0c0e14);
+    const pillW = isAuto
+      ? (isAutoFiring || isAutoAiming ? 72 : 52)
+      : (isFire || isAim ? 48 : 74);
+    const pillH = 19;
 
     this.rightBadgeTxt.setText(label);
     this.rightBadgeTxt.setColor(textColor);
     this.rightBadgeTxt.setPosition(0, 0);
-    this.rightBadgeTxt.setAlpha(isFire || isAim ? 1 : 0.85);
+    this.rightBadgeTxt.setAlpha(active ? 1 : 0.92);
 
     const bb = this.rightBadgeBg;
     bb.clear();
-    bb.fillStyle(pillFill, isFire || isAim ? 0.94 : 0.72);
-    bb.fillRoundedRect(-pillW / 2, -pillH / 2, pillW, pillH, 9);
-    bb.lineStyle(isFire ? 1.6 : 1, pillBorder, isFire || isAim ? 0.94 : 0.56);
-    bb.strokeRoundedRect(-pillW / 2, -pillH / 2, pillW, pillH, 9);
+    bb.fillStyle(pillFill, active ? 0.95 : 0.82);
+    bb.fillRoundedRect(-pillW / 2, -pillH / 2, pillW, pillH, 9.5);
+    bb.lineStyle(isFire || isAutoFiring ? 1.6 : 1.1, pillBorder, active ? 0.96 : 0.68);
+    bb.strokeRoundedRect(-pillW / 2, -pillH / 2, pillW, pillH, 9.5);
   }
 
   _flashActionButton(key, btn) {
@@ -725,8 +785,24 @@ export class VirtualJoystick {
   }
 
   setFireButtonMode(isAuto) {
-    // Kept for caller compatibility; twin-stick badge intentionally reflects stick state only.
-    this.isAutoMode = Boolean(isAuto);
+    const next = Boolean(isAuto);
+    const changed = next !== this.isAutoMode;
+    this.isAutoMode = next;
+    if (changed) {
+      this.autoLocked = false;
+      if (!this._destroyed && this.rightBaseGfx?.scene) {
+        this._drawRightStick(true);
+      }
+    }
+  }
+
+  setAutoLocked(locked) {
+    const next = Boolean(locked);
+    if (next === this.autoLocked) return;
+    this.autoLocked = next;
+    if (!this._destroyed && this.rightBaseGfx?.scene && this.isAutoMode) {
+      this._drawRightStick();
+    }
   }
 
   setVisible(val) {
@@ -749,6 +825,7 @@ export class VirtualJoystick {
     this.switchQueued = false;
     this.scopeQueued = false;
     this.abilityQueued = false;
+    this.autoLocked = false;
     this.controller.resetAll();
     if (!this._destroyed) {
       for (const btn of [this.reloadBtn, this.swapBtn, this.scopeBtn, this.abilityBtn]) {

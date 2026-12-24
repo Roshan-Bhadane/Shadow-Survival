@@ -7,7 +7,7 @@ import {
   isAchievementUnlockMet
 } from '../systems/CosmeticCatalog.js';
 import { CosmeticSaveManager } from '../systems/CosmeticSaveManager.js';
-import { getCharacterAbility } from '../systems/CharacterAbilities.js';
+import { getCharacterAbility, getAbilityHintPrefix } from '../systems/CharacterAbilities.js';
 import { createCosmeticLayers, getAppearanceRenderSpec } from '../systems/SurvivorAppearanceSystem.js';
 import { registerEntityAnimations } from '../entities/Player.js';
 import {
@@ -17,6 +17,7 @@ import {
   drawPanel,
   formatNumber,
   hasTexture,
+  isTouchDevice,
   playSfx,
   showToast
 } from '../ui/MenuUI.js';
@@ -313,7 +314,7 @@ export class SurvivorCustomizationScene extends Phaser.Scene {
 
       const tabH = bodyH < 305 ? 32 : 36;
       const tabGap = 6;
-      const actionH = bodyH < 305 ? 68 : 74;
+      const actionH = bodyH < 305 ? 74 : 80;
       const rowGap = bodyH < 305 ? 6 : 8;
 
       const tabsRect = { x: rightX, y: bodyY, w: rightW, h: tabH };
@@ -812,7 +813,8 @@ export class SurvivorCustomizationScene extends Phaser.Scene {
     const capSubStr = this.activeCategory === 'characters'
       ? (() => {
         const ab = getCharacterAbility(this.previewSelection?.characters || 'default');
-        return `CLASS: ${ab.className}  •  [SPACE] ${ab.active.name}`;
+        const hintPrefix = getAbilityHintPrefix(isTouchDevice());
+        return `CLASS: ${ab.className}  •  ${hintPrefix} ${ab.active.name}`;
       })()
       : 'TOP-DOWN GAMEPLAY PREVIEW — COSMETIC ONLY';
 
@@ -822,13 +824,13 @@ export class SurvivorCustomizationScene extends Phaser.Scene {
       capSubStr,
       {
         fontFamily: FONTS.body,
-        fontSize: mode === 'short-landscape' ? '8px' : compact ? '9px' : '10px',
+        fontSize: mode === 'short-landscape' ? '10px' : compact ? '10px' : '11px',
         fontStyle: 'bold',
-        color: this.activeCategory === 'characters' ? COLORS.amberHex : COLORS.mutedHex
+        color: this.activeCategory === 'characters' ? COLORS.amberHex : '#E2E8F0'
       }
     ).setOrigin(0.5);
     if (capSub.width > panelRect.w - 18) {
-      capSub.setScale(Math.max(0.76, (panelRect.w - 18) / capSub.width));
+      capSub.setScale(Math.max(0.72, (panelRect.w - 18) / capSub.width));
     }
     this.content.add(capSub);
   }
@@ -950,19 +952,19 @@ export class SurvivorCustomizationScene extends Phaser.Scene {
     if (isSelected && !isEquipped) {
       const pTag = this.add.text(w - 8, 12, 'VIEW', {
         fontFamily: FONTS.display,
-        fontSize: '9px',
+        fontSize: '10px',
         fontStyle: 'bold',
         color: COLORS.amberHex,
-        letterSpacing: 0.8
+        letterSpacing: 0.7
       }).setOrigin(1, 0);
       container.add(pTag);
     } else if (isAwardItem && state !== 'equipped' && state !== 'owned') {
       const aTag = this.add.text(w - 8, 12, 'AWARD', {
         fontFamily: FONTS.display,
-        fontSize: '9px',
+        fontSize: '10px',
         fontStyle: 'bold',
         color: COLORS.goldHex,
-        letterSpacing: 0.8
+        letterSpacing: 0.7
       }).setOrigin(1, 0);
       container.add(aTag);
     }
@@ -977,7 +979,7 @@ export class SurvivorCustomizationScene extends Phaser.Scene {
       fontFamily: FONTS.display,
       fontSize: mode === 'short-landscape' ? (stackedName ? '11px' : '12px') : compact ? '12px' : '15px',
       fontStyle: 'bold',
-      color: state === 'locked' && !isSelected ? '#adb5bd' : COLORS.boneHex,
+      color: state === 'locked' && !isSelected ? '#cbd5e1' : '#E2E8F0',
       wordWrap: { width: Math.max(48, nameMaxW), useAdvancedWrap: true },
       lineSpacing: 1
     }).setOrigin(0, 0);
@@ -1141,7 +1143,8 @@ export class SurvivorCustomizationScene extends Phaser.Scene {
     const descBody = item.category === 'characters'
       ? (() => {
         const ab = getCharacterAbility(item.id);
-        return `P: ${ab.passive.name} (${ab.passive.summary})\nA [${Math.round(ab.active.cooldownMs / 1000)}s]: ${ab.active.name} — ${ab.active.summary}`;
+        const hintPrefix = getAbilityHintPrefix(isTouchDevice());
+        return `P: ${ab.passive.name} (${ab.passive.summary})\n${hintPrefix} ${ab.active.name} [${Math.round(ab.active.cooldownMs / 1000)}s] — ${ab.active.summary}`;
       })()
       : (item.description || 'Cosmetic visual gear only.');
 
@@ -1151,13 +1154,14 @@ export class SurvivorCustomizationScene extends Phaser.Scene {
       descBody,
       {
         fontFamily: FONTS.body,
-        fontSize: mode === 'short-landscape' ? '9px' : compact ? '10px' : '11px',
-        color: '#ced4da',
+        fontSize: mode === 'short-landscape' ? '10px' : compact ? '11px' : '12px',
+        color: '#E2E8F0',
+        lineSpacing: mode === 'short-landscape' ? 2 : 3,
         wordWrap: { width: textMaxW, useAdvancedWrap: true }
       }
     ).setOrigin(0, 0);
     if (descText.height > maxDescH) {
-      descText.setScale(Math.max(0.66, maxDescH / descText.height));
+      descText.setScale(Math.max(0.68, maxDescH / descText.height));
     }
     this.content.add(descText);
 

@@ -144,9 +144,9 @@ export class AchievementsScene extends Phaser.Scene {
       }
       const lbl = this.add.text(cx, -11, compact ? t.label.replace(' EARNED', '') : t.label, {
         fontFamily: FONTS.body,
-        fontSize: compact ? '8px' : '10px',
+        fontSize: '10px',
         fontStyle: 'bold',
-        color: '#adb5bd'
+        color: '#E2E8F0'
       }).setOrigin(0.5);
       const val = this.add.text(cx, 10, t.value, {
         fontFamily: FONTS.display,

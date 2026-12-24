@@ -165,10 +165,10 @@ export class HUD {
 
     this.tierText = this.scene.add.text(0, -18, 'TIER I — OUTBREAK', {
       fontFamily: FONTS.display,
-      fontSize: '9px',
+      fontSize: '10px',
       fontStyle: 'bold',
-      color: '#adb5bd',
-      letterSpacing: 1
+      color: '#E2E8F0',
+      letterSpacing: 0.9
     }).setOrigin(0.5);
     this.waveTitleText = this.scene.add.text(0, -2, 'WAVE 01', {
       fontFamily: FONTS.display,
@@ -181,7 +181,7 @@ export class HUD {
       fontFamily: FONTS.body,
       fontSize: '10px',
       fontStyle: 'bold',
-      color: '#ced4da'
+      color: '#E2E8F0'
     }).setOrigin(0.5);
     this.tcContainer.add([this.tierText, this.waveTitleText, this.waveSubText]);
 
@@ -377,18 +377,18 @@ export class HUD {
 
     this.abilityKeyText = this.scene.add.text(30, 16, 'SPACE', {
       fontFamily: FONTS.display,
-      fontSize: '9px',
+      fontSize: '10px',
       fontStyle: 'bold',
       color: COLORS.cyanHex,
-      letterSpacing: 0.7
+      letterSpacing: 0.6
     }).setOrigin(0.5);
 
     this.abilityClassText = this.scene.add.text(56, 16, '', {
       fontFamily: FONTS.display,
-      fontSize: '9px',
+      fontSize: '10px',
       fontStyle: 'bold',
-      color: '#9aa0a6',
-      letterSpacing: 0.9
+      color: '#cbd5e1',
+      letterSpacing: 0.8
     }).setOrigin(0, 0.5);
 
     this.abilityNameText = this.scene.add.text(10, 32, 'SKILL', {
@@ -409,9 +409,9 @@ export class HUD {
 
     this.abilityPassiveText = this.scene.add.text(10, 45, '', {
       fontFamily: FONTS.body,
-      fontSize: '9px',
+      fontSize: '10px',
       fontStyle: 'bold',
-      color: '#868e96'
+      color: '#cbd5e1'
     }).setOrigin(0, 0.5);
 
     this.abilityContainer.add([
@@ -669,11 +669,11 @@ export class HUD {
       : safeTop + padY + Math.round(waveH / 2);
     this.tcContainer.setPosition(tcX, tcY);
     drawPanel(this.waveBg, -waveW / 2, -waveH / 2, waveW, waveH, COLORS.amber, 8, 0x111419, 0.88, 0.72, 1.5);
-    this.tierText.setFontSize(isTouchLandscape ? '8px' : (isTouchPortrait ? '8px' : '9px'));
+    this.tierText.setFontSize('10px');
     this.tierText.setY(isTouchLandscape ? -15 : (isTouchPortrait ? -16 : -19));
     this.waveTitleText.setFontSize(isTouchLandscape ? '13px' : (isTouchPortrait ? '14px' : '17px'));
     this.waveTitleText.setY(isTouchLandscape ? -2 : (isTouchPortrait ? -2 : -3));
-    this.waveSubText.setFontSize(isTouchLandscape ? '9px' : '10px');
+    this.waveSubText.setFontSize(isTouchLandscape ? '10px' : '11px');
     this.waveSubText.setY(isTouchLandscape ? 13 : (isTouchPortrait ? 14 : 16));
 
     // Boss HP bar directly beneath wave indicator
@@ -789,7 +789,7 @@ export class HUD {
       this.ammoText.setFontSize('18px');
       this.reloadLabel.setOrigin(0, 0.5);
       this.reloadLabel.setPosition(58, 33);
-      this.reloadLabel.setFontSize('9px');
+      this.reloadLabel.setFontSize('10px');
     } else if (isTouchPortrait) {
       this.weaponIcon.setPosition(34, 27);
       this.weaponNameText.setPosition(64, 16);

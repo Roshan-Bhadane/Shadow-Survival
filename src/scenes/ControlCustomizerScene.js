@@ -284,10 +284,10 @@ export class ControlCustomizerScene extends Phaser.Scene {
 
       const labelSub = this.add.text(0, 0, '', {
         fontFamily: FONTS.display,
-        fontSize: '9px',
+        fontSize: '10px',
         fontStyle: 'bold',
         color: COLORS.amberHex,
-        letterSpacing: 0.8
+        letterSpacing: 0.7
       }).setOrigin(0.5);
 
       container.add([labelTop, labelSub]);
@@ -367,10 +367,10 @@ export class ControlCustomizerScene extends Phaser.Scene {
       drawDashedRect(g, wc.x, wc.y, wc.w, wc.h, 5, 4, 0x5c6675, 0.42, 1);
       const wcLabel = this.add.text(wc.x + wc.w / 2, wc.y + wc.h / 2, 'WEAPON CARD AREA', {
         fontFamily: FONTS.display,
-        fontSize: '9px',
+        fontSize: '10px',
         fontStyle: 'bold',
-        color: '#6c757d',
-        letterSpacing: 1
+        color: '#cbd5e1',
+        letterSpacing: 0.9
       }).setOrigin(0.5);
       layer.add(wcLabel);
     }

@@ -116,7 +116,7 @@ export class PauseScene extends Phaser.Scene {
         fontFamily: FONTS.body,
         fontSize: '10px',
         fontStyle: 'bold',
-        color: '#adb5bd',
+        color: '#E2E8F0',
         letterSpacing: 1.4
       }).setOrigin(0.5, 0);
       panel.add(sub);
@@ -181,7 +181,7 @@ export class PauseScene extends Phaser.Scene {
       fontFamily: FONTS.body,
       fontSize: '11px',
       fontStyle: 'bold',
-      color: '#adb5bd',
+      color: '#E2E8F0',
       letterSpacing: 1.5
     }).setOrigin(0.5, 0);
     panel.add(sub);
@@ -228,7 +228,7 @@ export class PauseScene extends Phaser.Scene {
       fontFamily: FONTS.display,
       fontSize: '12px',
       fontStyle: 'bold',
-      color: COLORS.steelHex,
+      color: '#cbd5e1',
       letterSpacing: 1.5
     }).setOrigin(0.5, 0);
     panel.add(quickTitle);

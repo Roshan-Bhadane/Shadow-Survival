@@ -299,7 +299,7 @@ export class SettingsScene extends Phaser.Scene {
       fontFamily: FONTS.display,
       fontSize: isTwoCol ? '11px' : '13px',
       fontStyle: 'bold',
-      color: COLORS.steelHex,
+      color: '#cbd5e1',
       letterSpacing: 1.4
     }).setOrigin(0, 0);
     panel.add(modeLbl);
@@ -365,7 +365,7 @@ export class SettingsScene extends Phaser.Scene {
         : (settings.reducedEffects ? 'Disables heavy shakes, embers, and flashing' : 'Full dark horror atmosphere & effects'),
       variant: settings.reducedEffects ? 'amber' : 'secondary',
       fontSize: isTwoCol ? 12 : 14,
-      subFontSize: isTwoCol ? 9 : 10,
+      subFontSize: 10,
       onClick: () => {
         this._updateSettings({ reducedEffects: !settings.reducedEffects });
         this._buildUI();

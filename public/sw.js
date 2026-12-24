@@ -3,7 +3,7 @@
  * for GitHub Pages subpath hosting (base: './').
  */
 
-const CACHE_VERSION = 'shadow-survival-v18-1';
+const CACHE_VERSION = 'shadow-survival-v18-2';
 const SHELL_CACHE = `${CACHE_VERSION}-shell`;
 const ASSET_CACHE = `${CACHE_VERSION}-assets`;
 

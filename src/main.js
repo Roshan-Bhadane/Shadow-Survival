@@ -15,6 +15,15 @@ import { ControlCustomizerScene } from './scenes/ControlCustomizerScene.js';
 import { SurvivorCustomizationScene } from './scenes/SurvivorCustomizationScene.js';
 import { installOrientationGuard } from './utils/mobileViewport.js';
 import { registerServiceWorker } from './utils/pwa.js';
+import {
+  DEFAULT_MAX_DPR,
+  getEffectiveDpr,
+  installHighDpiCanvas,
+  installTextDprDefault
+} from './utils/displayDpi.js';
+
+// Ensure Phaser Text objects rasterize crisply at capped DPR without per-object config
+installTextDprDefault(Phaser, () => getEffectiveDpr(window.devicePixelRatio || 1, DEFAULT_MAX_DPR));
 
 const config = {
   type: Phaser.AUTO,
@@ -51,6 +60,7 @@ const config = {
 };
 
 const game = new Phaser.Game(config);
+installHighDpiCanvas(game, DEFAULT_MAX_DPR);
 
 let pausedByOrientation = false;
 installOrientationGuard({
